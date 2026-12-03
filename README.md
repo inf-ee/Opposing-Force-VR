@@ -1,182 +1,139 @@
-# About
+<p align="center">
+  <b>Play Half-Life: Opposing Force in virtual reality as Adrian Shephard.</b><br>
+  A free community VR mod based on Max Makes Mods' <a href="https://github.com/maxmakesmods/Half-Life-VR">Half-Life: VR Mod</a>, and the sibling of <a href="https://github.com/inf-ee/Blue-Shift-VR">Blue Shift VR</a>.
+</p>
 
-[Half-Life Updated](https://github.com/twhl-community/halflife-updated), [Opposing Force Updated](https://github.com/twhl-community/halflife-op4-updated) and [Blue Shift Updated](https://github.com/twhl-community/halflife-bs-updated) are repositories that provide updated versions of the Half-Life SDK, targeted to the 3 Half-Life 1 PC games officially available.
+<p align="center">
+  <a href="https://github.com/inf-ee/Opposing-Force-VR/releases/latest"><img src="https://img.shields.io/github/v/release/inf-ee/Opposing-Force-VR?label=download&style=for-the-badge&color=5caaff" alt="Latest release"></a>
+  <a href="https://github.com/inf-ee/Opposing-Force-VR/releases"><img src="https://img.shields.io/github/downloads/inf-ee/Opposing-Force-VR/total?style=for-the-badge&color=2a2c40" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/status-alpha-red?style=for-the-badge" alt="Status: alpha">
+  <img src="https://img.shields.io/badge/SteamVR-OpenVR-2a2c40?style=for-the-badge" alt="SteamVR">
+</p>
 
-# Purpose
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#status">Status</a> ·
+  <a href="#known-issues">Known issues</a> ·
+  <a href="#credits">Credits</a> ·
+  <a href="#development">Development</a>
+</p>
 
-Each repository provides project files compatible with Visual Studio 2019 and newer, as well as bug fixes. The Opposing Force and Blue Shift projects are reference implementations of their respective games. This means they provide the original features, implemented as they are in the original games, including the many cases of code duplication.
+This is a free, non-commercial community project. It is not affiliated with, endorsed by, or supported by Valve Corporation or Gearbox Software. Playing it requires owning [Half-Life](https://store.steampowered.com/app/70/HalfLife/) and [Half-Life: Opposing Force](https://store.steampowered.com/app/50/HalfLife_Opposing_Force/) on Steam. Half-Life and Opposing Force are trademarks of Valve Corporation.
 
-The goal of the Updated repositories is to allow modders to make mods based on these games, while providing bug fixes that could be applied to the official games as well. A mod installation is also provided for each repository to allow players to play these games with all bug fixes applied.
+# Features
 
-This mod installation includes files that are required when making a mod based on these SDKs.
+- **The whole Opposing Force campaign in VR** with motion-controlled weapons, including Opposing Force's own arsenal.
+- **Weapon wheel** for picking weapons with your controller.
+- **The game's own menu in VR.** It floats in front of you over the paused game, and you point at it with your controller. No need to take the headset off.
+- **VR Options** inside that menu: hands, movement and comfort, body and height, gameplay, HUD and menu.
+- **Health and ammo on your controllers.**
+- **SD and HD weapon models**, following the game's own HD models option.
+- **One-click installer** that finds Steam and your games and sets everything up.
 
-The following types of changes are **in scope** for this project:
-* Bug fixes
-* Features to improve the game's code (refactoring, generalizing, simplifying). This does not include complete redesigns of systems as this makes it much harder for modders to integrate changes and get started with Half-Life modding
-* Fixing game-breaking bugs in game assets (e.g. soft-locked trigger setups)
+# Status
 
-The following types of changes are **out of scope**:
-* Graphical upgrades
-* Physics engine changes
-* Other engine changes
-* Gameplay changes
+Alpha. The VR code is ported from Blue Shift VR, which in turn ported it from Half-Life: VR Mod onto the latest SDK. The Opposing Force weapons, allies and maps are new to VR and have had little testing. For what's not ported from Half-Life: VR Mod, see [Differences](#differences-from-half-life-vr-mod).
 
-If you need help setting up the SDK or developing a mod please ask on the [TWHL website](https://twhl.info/) or on its [Discord server](https://discord.gg/jEw8EqD).
+## Differences from Half-Life: VR Mod
 
-The TWHL wiki has tutorials to guide you through making a mod: https://twhl.info/wiki/page/Half-Life_Programming_-_Getting_Started
+- Runs on the Half-Life 25th Anniversary Update engine and the latest community SDK instead of the legacy SDK.
+- Original content only, no new NPC models or voice lines.
+- Upscaled textures are not shipped with this mod.
+- FMOD sound engine is not ported.
+- Speech recognition is not ported.
+- Steam API and achievements are not ported.
+- The VR configuration tool is not ported. Settings are in the in-game VR Options instead.
+- Configuration changes are:
+  - Immersive ladders are disabled by default.
+  - Default movement direction is HMD.
+  - Autocrouch is disabled by default.
+  - Aim laser is enabled by default.
+  - World scale is 0.97 instead of 1.
 
-See the `#welcome` channel for more information about the Discord server. Please do not use the `#unified-sdk` channel for general help requests, there are channels for modding help.
+# Known issues
 
-See the TWHL thread for status updates about these projects: https://twhl.info/thread/view/20055
+## In this mod
 
-# Requirements to run mods built with this SDK
+- Opposing Force weapons have no VR-specific models yet: they use the flat-screen models, which sit oddly in the hand, and their shots and effects may start away from the visible muzzle.
+- The Half-Life weapons still show Barney's hand and blue sleeve from Blue Shift VR instead of Shephard's.
+- Grunt allies can't be told to follow or stop by touching their shoulder, and don't react to being held at gunpoint. Otis and the cleansuit scientists do.
+- Linux support is experimental, see [Linux](#linux-experimental).
 
-Only the latest Steam version of Half-Life is supported. For the Opposing Force and Blue Shift repositories you will need to own the games and have them installed to use their assets.
+## Inherited from Half-Life: VR Mod
 
-# Building this SDK
+- Immersive ladders are hard to climb and properly dismount.
+- The mod may crash on launch, during level transitions or at random, and may corrupt saves.
+- No manual reload or two-hand weapon holding.
+- Any other known issues of the original mod.
 
-See [BUILDING.md](BUILDING.md)
+# Installation
 
-# Mod installation instructions
+1. Make sure you have [Half-Life](https://store.steampowered.com/app/70/HalfLife/) and [Half-Life: Opposing Force](https://store.steampowered.com/app/50/HalfLife_Opposing_Force/) installed on Steam. The mod runs on the Half-Life engine, so Steam lists it under Half-Life, which you need even if you only play Opposing Force.
+2. Download the installer from the latest release on the [Releases](https://github.com/inf-ee/Opposing-Force-VR/releases) page: `ofvr-install-<version>.exe` for Windows, `ofvr-install-<version>-linux` for Linux.
+3. Launch the installer. It looks for your Steam installations and installs the mod. On Linux, run it from a terminal, see below.
+4. Restart the Steam client (tray icon right click → Exit Steam, or Steam → Exit in the top menu).
+5. The mod appears in your Steam library as **Half-Life: VR Mod - Opposing Force**.
 
-See [INSTALL.md](INSTALL.md)
+To update, run the installer of a newer release. It updates the installed mod in place; Steam can keep running.
 
-# What isn't supported
+## Linux (experimental)
 
-Backwards compatibility with WON and older versions of Steam Half-Life is not supported. Xash isn't supported, but may work. You cannot use Updated clients to play on vanilla servers, you also cannot use vanilla clients to play on Updated servers.
+The mod runs natively on Linux with SteamVR for Linux. Reports from different setups are welcome.
 
-Placing Updated game dlls in vanilla installations is not supported.
+Requirements:
 
-These repositories have a limited scope and will not have major changes applied.
+- **SteamVR** for Linux.
+- **Half-Life running natively** (the default). If you force Proton on Half-Life instead, the installer installs the Windows version of the mod, which then runs under Proton.
+- **32-bit OpenGL drivers**, normally installed together with Steam.
 
-# Deathmatch Classic and Ricochet
+Running the installer: browsers don't keep the executable flag of downloads, so set it first. In a terminal, in the folder you downloaded it to:
 
-The source code for Deathmatch Classic and Ricochet is in the original Half-Life SDK. The purpose of these updated repositories is to provide updated versions only for Half-Life and its expansion packs, so the source code for these mods has been removed.
+```
+chmod +x ofvr-install-<version>-linux
+./ofvr-install-<version>-linux
+```
 
-Since the vanilla versions don't compile under newer versions of Visual Studio separate repositories have been made that provide the same updates to make them compile:
-* https://github.com/twhl-community/dmc-updated
-* https://github.com/twhl-community/ricochet-updated
+Known issues on Linux:
 
-Unlike the other updated repositories these only provide basic fixes. No further development and support will be provided.
+- On Wayland, pointing at the in-game menu only works while the desktop mouse cursor is over the game window.
+- Changing the HD models option (Options → Advanced) during a game crashes the game.
 
-# Changelog
+# Credits
 
-See [CHANGELOG.md](CHANGELOG.md) and [FULL_UPDATED_CHANGELOG.md](FULL_UPDATED_CHANGELOG.md)
+## Half-Life: VR Mod
 
-# Half Life 1 SDK LICENSE
+The VR code in this mod (`dlls/vr`, `cl_dll/vr`, `game_shared/vr` and the `BSVR` sections) and the VR assets the installer ships (controller bindings, HUD textures, skyboxes, the flashlight sprite and the train button sound) come from [Half-Life: VR Mod](https://github.com/maxmakesmods/Half-Life-VR), (c) 2017-2022 Max Makes Mods, reused with the authors' permission. Contributors to its repository:
 
-Half Life 1 SDK Copyright © Valve Corp.
+- Max Makes Mods
+- Devin (formicsapien)
+- rorincloud
+- Cyril Paulus
 
-THIS DOCUMENT DESCRIBES A CONTRACT BETWEEN YOU AND VALVE CORPORATION (“Valve”).  PLEASE READ IT BEFORE DOWNLOADING OR USING THE HALF LIFE 1 SDK (“SDK”). BY DOWNLOADING AND/OR USING THE SOURCE ENGINE SDK YOU ACCEPT THIS LICENSE. IF YOU DO NOT AGREE TO THE TERMS OF THIS LICENSE PLEASE DON’T DOWNLOAD OR USE THE SDK.
+Thanks to the Half-Life: VR Mod supporters and beta testers listed in its [README](https://github.com/maxmakesmods/Half-Life-VR/blob/main/docs/README.md).
 
-You may, free of charge, download and use the SDK to develop a modified Valve game running on the Half-Life engine.  You may distribute your modified Valve game in source and object code form, but only for free. Terms of use for Valve games are found in the Steam Subscriber Agreement located here: http://store.steampowered.com/subscriber_agreement/ 
+## Opposing Force Updated
 
-You may copy, modify, and distribute the SDK and any modifications you make to the SDK in source and object code form, but only for free.  Any distribution of this SDK must include this license.txt and third_party_licenses.txt.  
- 
-Any distribution of the SDK or a substantial portion of the SDK must include the above copyright notice and the following: 
+This mod is built on the [Opposing Force Updated](https://github.com/twhl-community/halflife-op4-updated) SDK by the TWHL community. The Opposing Force game code there is a community reimplementation, not Gearbox or Valve source. The installer also ships its map entity fixes, fixed monster models and `skillopfor.cfg`. Thanks to everyone who contributed to it:
 
-DISCLAIMER OF WARRANTIES.  THE SOURCE SDK AND ANY OTHER MATERIAL DOWNLOADED BY LICENSEE IS PROVIDED “AS IS”.  VALVE AND ITS SUPPLIERS DISCLAIM ALL WARRANTIES WITH RESPECT TO THE SDK, EITHER EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, IMPLIED WARRANTIES OF MERCHANTABILITY, NON-INFRINGEMENT, TITLE AND FITNESS FOR A PARTICULAR PURPOSE.  
+Sam Vanheer, JoelTroch, malortie, dtugend, Revenant100, LogicAndTrick, FreeSlave, Toodles2You, zpl-zak, edgarbarney, thefoofighter, Jengerer, Maxxiii, a1batross, anchurcn, DanielOaks, IntriguingTiles, johndrinkwater, MegaBrutal, suXinjke.
 
-LIMITATION OF LIABILITY.  IN NO EVENT SHALL VALVE OR ITS SUPPLIERS BE LIABLE FOR ANY SPECIAL, INCIDENTAL, INDIRECT, OR CONSEQUENTIAL DAMAGES WHATSOEVER (INCLUDING, WITHOUT LIMITATION, DAMAGES FOR LOSS OF BUSINESS PROFITS, BUSINESS INTERRUPTION, LOSS OF BUSINESS INFORMATION, OR ANY OTHER PECUNIARY LOSS) ARISING OUT OF THE USE OF OR INABILITY TO USE THE ENGINE AND/OR THE SDK, EVEN IF VALVE HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.  
- 
- 
-If you would like to use the SDK for a commercial purpose, please contact Valve at sourceengine@valvesoftware.com.
+Special thanks: Valve Software, Gearbox Software, Alfred Reynolds, mikela-valve, the TWHL community.
 
+## hl1_source_sdk
 
-# Half-Life 1
+The VR Options dialog in the game's menu uses VGUI2 from [hl1_source_sdk](https://github.com/tmp64/hl1_source_sdk) by tmp64: parts of Valve's Source SDK 2013 ported to the Half-Life engine, based on Sam Vanheer's reverse engineering of the engine.
 
-This is the README for the Half-Life 1 engine and its associated games.
+## Third-party code
 
-Please use this repository to report bugs and feature requests for Half-Life 1 related products.
+Third-party code and licenses are listed in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/README.md).
 
-## Reporting Issues
+# Development
 
-If you encounter an issue while using Half-Life 1 games, first search the [issue list](https://github.com/ValveSoftware/halflife/issues) to see if it has already been reported. Include closed issues in your search.
+For building and installing follow the upstream [Opposing Force Updated](https://github.com/twhl-community/halflife-op4-updated#readme) documentation.
 
-If it has not been reported, create a new issue with at least the following information:
-
-- a short, descriptive title;
-- a detailed description of the issue, including any output from the command line;
-- steps for reproducing the issue;
-- your system information.\*; and
-- the `version` output from the in‐game console.
-
-Please place logs either in a code block (press `M` in your browser for a GFM cheat sheet) or a [gist](https://gist.github.com).
-
-\* The preferred and easiest way to get this information is from Steam's Hardware Information viewer from the menu (`Help -> System Information`). Once your information appears: right-click within the dialog, choose `Select All`, right-click again, and then choose `Copy`. Paste this information into your report, preferably in a code block.
-
-## Conduct
-
-
-There are basic rules of conduct that should be followed at all times by everyone participating in the discussions.  While this is generally a relaxed environment, please remember the following:
-
-- Do not insult, harass, or demean anyone.
-- Do not intentionally multi-post an issue.
-- Do not use ALL CAPS when creating an issue report.
-- Do not repeatedly update an open issue remarking that the issue persists.
-
-Remember: Just because the issue you reported was reported here does not mean that it is an issue with Half-Life.  As well, should your issue not be resolved immediately, it does not mean that a resolution is not being researched or tested.  Patience is always appreciated.
-
-# Contributors
-
-This is a list of everybody who contributed to these projects. Thanks for helping to make them better!
-
-If you believe your name should be on this list make sure to let us know!
-
-* Sam Vanheer
-* JoelTroch
-* malortie
-* dtugend
-* Revenant100
-* fel1x-developer
-* LogicAndTrick
-* FreeSlave
-* zpl-zak
-* edgarbarney
-* Toodles2You
-* Jengerer
-* thefoofighter
-* Maxxiii
-* johndrinkwater
-* anchurcn
-* DanielOaks
-* MegaBrutal
-* suXinjke
-* IntriguingTiles
-* Oxofemple
-* YaLTeR
-* Ronin4862
-* the man
-* vasiavasiavasia95
-* NongBenz
-* Hezus
-* Anton
-* ArroganceJustified
-* a1batross
-* zaklaus
-* Uncle Mike
-* Bacontsu
-* L453rh4wk
-* P38TaKjYzY
-* hammermaps
-* LuckNukeHunter99
-* Veinhelm
-* jay!
-* BryanHaley
-* λλλλλλ
-* Streit
-* rbar1um43
-* LambdaLuke87
-* almix
-* sabian
-
-## Special Thanks
-
-* Valve Software
-* Gearbox Software
-* Alfred Reynolds
-* mikela-valve
-* TWHL Community
-* Knockout
-* Gamebanana
-* ModDB
+- **Windows:** `projects/vs2019/hldll.vcxproj` and `hl_cdll.vcxproj`.
+- **Linux (32-bit, experimental):** `linux/build-steamrt.sh` builds `release/hl.so` and `release/client.so` in the Steam Runtime container (needs docker); this is how releases are built. A plain `cd linux && make` works for testing, but only on systems with the same or a newer glibc.
+- **Installer:** see [installer/README.md](installer/README.md).
+- **Steam:** see [steam/README.md](steam/README.md).
+- **Releases:** pushing a `v*` tag runs [.github/workflows/release.yml](.github/workflows/release.yml), which builds both platforms and both installers and creates a draft release.

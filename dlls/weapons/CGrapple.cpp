@@ -147,7 +147,10 @@ void CGrapple::PrimaryAttack()
 		return;
 	}
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle);
+	// BSVR start
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 
 	if (m_pTip)
 	{
@@ -294,7 +297,10 @@ void CGrapple::PrimaryAttack()
 
 	if (m_pTip->GetGrappleType() != CGrappleTip::TargetClass::FIXED && m_pTip->IsStuck())
 	{
-		UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+		// BSVR start
+		// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
+		UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+		// BSVR end
 
 		Vector vecSrc = m_pPlayer->GetGunPosition();
 
@@ -496,6 +502,9 @@ void CGrapple::CreateEffect()
 
 	m_pTip->Spawn();
 
+	// BSVR start
+	// The tongue starts at the muzzle and flies where the weapon points
+#ifdef VR_SDK_ORIGINAL
 	UTIL_MakeVectors(m_pPlayer->pev->v_angle);
 
 	Vector vecOrigin =
@@ -505,6 +514,11 @@ void CGrapple::CreateEffect()
 		gpGlobals->v_up * -8.0;
 
 	Vector vecAngles = m_pPlayer->pev->v_angle;
+#endif
+	Vector vecOrigin = m_pPlayer->GetGunPosition();
+
+	Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
+	// BSVR end
 
 	vecAngles.x = -vecAngles.x;
 

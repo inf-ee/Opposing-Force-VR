@@ -135,7 +135,9 @@ int CBaseAnimating::GetSequenceFlags()
 //=========================================================
 void CBaseAnimating::DispatchAnimEvents(float flInterval)
 {
-	MonsterEvent_t event;
+	// BSVR start
+	// MonsterEvent_t event; - originals
+	// BSVR end
 
 	void* pmodel = GET_MODEL_PTR(ENT(pev));
 
@@ -159,10 +161,23 @@ void CBaseAnimating::DispatchAnimEvents(float flInterval)
 
 	int index = 0;
 
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	while ((index = GetAnimationEvent(pmodel, pev, &event, flStart, flEnd, index)) != 0)
 	{
 		HandleAnimEvent(&event);
 	}
+#endif
+	MonsterEvent_t event;
+	ClientAnimEvent_t clientevent{};
+	while ((index = GetAnimationEvent(pmodel, pev, &event, flStart, flEnd, index, &clientevent)) != 0)
+	{
+		if (clientevent.isSet)
+			HandleClientAnimEvent(&clientevent);
+		else
+			HandleAnimEvent(&event);
+	}
+	// BSVR end
 }
 
 

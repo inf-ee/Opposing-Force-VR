@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installation help
+    url: https://github.com/inf-ee/Opposing-Force-VR#installation
+    about: Requirements and installation steps, including Linux

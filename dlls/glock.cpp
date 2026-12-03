@@ -138,6 +138,11 @@ void CGlock::GlockFire(float flSpread, float flCycleTime, bool fUseAutoAim)
 	}
 
 	Vector vecSrc = m_pPlayer->GetGunPosition();
+	// BSVR start
+	// Always aim along the weapon controller (v_forward is the HMD direction)
+	Vector vecAiming = m_pPlayer->GetAutoaimVector();
+
+#ifdef VR_SDK_ORIGINAL
 	Vector vecAiming;
 
 	if (fUseAutoAim)
@@ -148,6 +153,8 @@ void CGlock::GlockFire(float flSpread, float flCycleTime, bool fUseAutoAim)
 	{
 		vecAiming = gpGlobals->v_forward;
 	}
+#endif
+	// BSVR end
 
 	Vector vecDir;
 	vecDir = m_pPlayer->FireBulletsPlayer(1, vecSrc, vecAiming, Vector(flSpread, flSpread, flSpread), 8192, BULLET_PLAYER_9MM, 0, 0, m_pPlayer->pev, m_pPlayer->random_seed);
@@ -161,6 +168,12 @@ void CGlock::GlockFire(float flSpread, float flCycleTime, bool fUseAutoAim)
 		m_pPlayer->SetSuitUpdate("!HEV_AMO0", false, 0);
 
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + UTIL_SharedRandomFloat(m_pPlayer->random_seed, 10, 15);
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.2f);
+#endif
+	// BSVR end
 }
 
 

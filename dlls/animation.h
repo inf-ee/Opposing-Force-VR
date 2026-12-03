@@ -24,7 +24,9 @@ extern bool IsSoundEvent(int eventNumber);
 int LookupActivity(void* pmodel, entvars_t* pev, int activity);
 int LookupActivityHeaviest(void* pmodel, entvars_t* pev, int activity);
 int LookupSequence(void* pmodel, const char* label);
-void GetSequenceInfo(void* pmodel, entvars_t* pev, float* pflFrameRate, float* pflGroundSpeed);
+// BSVR start
+// void GetSequenceInfo(void* pmodel, entvars_t* pev, float* pflFrameRate, float* pflGroundSpeed); - original, replaced by the extended version below (as in Half-Life-VR)
+// BSVR end
 int GetSequenceFlags(void* pmodel, entvars_t* pev);
 int LookupAnimationEvents(void* pmodel, entvars_t* pev, float flStart, float flEnd);
 float SetController(void* pmodel, entvars_t* pev, int iController, float flValue);
@@ -35,8 +37,34 @@ int FindTransition(void* pmodel, int iEndingAnim, int iGoalAnim, int* piDir);
 void SetBodygroup(void* pmodel, entvars_t* pev, int iGroup, int iValue);
 int GetBodygroup(void* pmodel, entvars_t* pev, int iGroup);
 
-int GetAnimationEvent(void* pmodel, entvars_t* pev, MonsterEvent_t* pMonsterEvent, float flStart, float flEnd, int index);
+// BSVR start
+// int GetAnimationEvent(void* pmodel, entvars_t* pev, MonsterEvent_t* pMonsterEvent, float flStart, float flEnd, int index); - original
+int GetAnimationEvent(void* pmodel, entvars_t* pev, MonsterEvent_t* pMonsterEvent, float flStart, float flEnd, int index, ClientAnimEvent_t* pClientAnimEvent = nullptr);
+// BSVR end
 bool ExtractBbox(void* pmodel, int sequence, float* mins, float* maxs);
+
+// BSVR start
+struct StudioHitBox
+{
+	Vector abscenter;
+	Vector origin;
+	Vector angles;
+	Vector mins;
+	Vector maxs;
+	int hitgroup = 0;
+};
+struct StudioAttachment
+{
+	Vector pos;
+};
+int GetSequenceInfo(void* pmodel, entvars_t* pev, float* pflFrameRate, float* pflGroundSpeed, float* pflFPS = nullptr, int* piNumFrames = nullptr, bool* pfIsLooping = nullptr);
+int GetSequenceInfo(void* pmodel, int sequence, float* pflFrameRate, float* pflGroundSpeed, float* pflFPS = nullptr, int* piNumFrames = nullptr, bool* pfIsLooping = nullptr);
+int GetNumSequences(void* pmodel);
+int GetNumHitboxes(void* pmodel);
+int GetNumBodies(void* pmodel);
+int GetNumAttachments(void* pmodel);
+int GetHitboxesAndAttachments(entvars_t* pev, void* pmodel, int sequence, float frame, StudioHitBox* hitboxes, StudioAttachment* attachments, bool mirrored = false);
+// BSVR end
 
 // From /engine/studio.h
 #define STUDIO_LOOPING 0x0001

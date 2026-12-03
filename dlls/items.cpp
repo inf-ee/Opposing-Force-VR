@@ -112,6 +112,11 @@ void CItem::ItemTouch(CBaseEntity* pOther)
 
 	CBasePlayer* pPlayer = (CBasePlayer*)pOther;
 
+	// BSVR start
+	if (!pPlayer)
+		return;
+	// BSVR end
+
 	// ok, a player is touching this item, but can he have it?
 	if (!g_pGameRules->CanHaveItem(pPlayer, this))
 	{

@@ -64,6 +64,21 @@
     <Filter Include="Header Files\public">
       <UniqueIdentifier>{ccda2445-0302-44ae-a537-be89f5811329}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Header Files\external">
+      <UniqueIdentifier>{7a612b90-90d4-4bec-9200-30f62367c178}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\game_shared\vr">
+      <UniqueIdentifier>{f4a6ebeb-e7cb-4101-8d1b-0c4202dba372}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files\vr">
+      <UniqueIdentifier>{a31b6c8b-87dd-402a-9d74-fdd1edd17a50}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\external">
+      <UniqueIdentifier>{46d58741-7782-488c-bd3c-63dc141e6446}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\vr">
+      <UniqueIdentifier>{1e1fec44-c315-4eee-851f-8065f1123c9c}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\dlls\aflock.cpp">
@@ -582,6 +597,42 @@
     <ClCompile Include="..\..\public\interface.cpp">
       <Filter>Source Files\public</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\external\hlmv\hlmv_mathlib.cpp">
+      <Filter>Source Files\external</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRCommons.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRController.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRControllerInteractionManager.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRControllerModel.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRControllerTeleporter.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRCrushEntityHandler.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRGroundEntityHandler.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRModelHelper.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRMovementHandler.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRPhysicsHelper.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\dlls\vr\VRRotatableEnt.cpp">
+      <Filter>Source Files\vr</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\dlls\doors.h">
@@ -950,8 +1001,68 @@
     <ClInclude Include="..\..\game_shared\filesystem_utils.h">
       <Filter>Header Files\game_shared</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\game_shared\vr\VRShared.h">
+      <Filter>Header Files\game_shared\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\game_shared\vr\VRComModelHL25.h">
+      <Filter>Header Files\game_shared\vr</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\public\interface.h">
       <Filter>Header Files\public</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\external\hlmv\hlmv_mathlib.h">
+      <Filter>Header Files\external</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRCommons.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRController.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRControllerInteractionManager.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRControllerModel.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRControllerTeleporter.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRGroundEntityHandler.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRModelHelper.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRMovementHandler.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRRotatableEnt.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsBSPModels.hpp">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsHelper.h">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsHelperHelpers.hpp">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsHL2RP3D.hpp">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsIO.hpp">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsRP3DCustomization.hpp">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRPhysicsTriangulateBSP.hpp">
+      <Filter>Header Files\vr</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\dlls\vr\VRStuff.h">
+      <Filter>Header Files\vr</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

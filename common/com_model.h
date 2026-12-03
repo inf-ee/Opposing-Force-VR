@@ -12,7 +12,10 @@
 #define STUDIO_RENDER 1
 #define STUDIO_EVENTS 2
 
-#define MAX_EDICTS 2048
+// BSVR start
+// #define MAX_EDICTS 2048 - original
+#define MAX_EDICTS 3072
+// BSVR end
 
 #define MAX_MODEL_NAME 64
 #define MAX_MAP_HULLS 4

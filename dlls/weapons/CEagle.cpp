@@ -151,7 +151,10 @@ void CEagle::WeaponIdle()
 
 void CEagle::PrimaryAttack()
 {
-	if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD)
+	// BSVR start
+	// if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD) - original
+	if (m_pPlayer->IsWeaponUnderWater())
+	// BSVR end
 	{
 		PlayEmptySound();
 
@@ -197,7 +200,10 @@ void CEagle::PrimaryAttack()
 	}
 #endif
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle);
+	// BSVR start
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 
 	Vector vecSrc = m_pPlayer->GetGunPosition();
 
@@ -238,6 +244,12 @@ void CEagle::PrimaryAttack()
 #ifndef CLIENT_DLL
 	UpdateLaser();
 #endif
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.5f);
+#endif
+	// BSVR end
 }
 
 void CEagle::SecondaryAttack()
@@ -304,11 +316,14 @@ void CEagle::UpdateLaser()
 			EMIT_SOUND_DYN(edict(), CHAN_WEAPON, "weapons/desert_eagle_sight.wav", VOL_NORM, ATTN_NORM, 0, PITCH_NORM);
 		}
 
-		UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+		// BSVR start
+		// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
 
 		Vector vecSrc = m_pPlayer->GetGunPosition();
 
-		Vector vecEnd = vecSrc + gpGlobals->v_forward * 8192.0;
+		// Vector vecEnd = vecSrc + gpGlobals->v_forward * 8192.0; - original
+		Vector vecEnd = vecSrc + m_pPlayer->GetAutoaimVector() * 8192.0;
+		// BSVR end
 
 		TraceResult tr;
 

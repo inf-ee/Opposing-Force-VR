@@ -1,0 +1,52 @@
+"AppBuild"
+{
+	// TODO: the app and depot IDs are placeholders until the Steam app exists; steamcmd rejects them as they are.
+	"AppID"	"TODO_APP_ID"
+	"Desc"	""
+
+	// Paths are relative to this file. stage.py fills content/common, content/windows and content/linux.
+	"ContentRoot"	"content/"
+	"BuildOutput"	"output/"
+
+	// Empty: set the build live by hand in Steamworks (SteamPipe > Builds).
+	"SetLive"	""
+
+	"Depots"
+	{
+		// Shared content, all OSes: files identical in the Windows and Linux installs.
+		"TODO_DEPOT_COMMON"
+		{
+			"FileMapping"
+			{
+				"LocalPath"	"common/*"
+				"DepotPath"	"."
+				"recursive"	"1"
+			}
+			"FileExclusion"	"*.pdb"
+		}
+
+		// Linux + SteamOS only.
+		"TODO_DEPOT_LINUX"
+		{
+			"FileMapping"
+			{
+				"LocalPath"	"linux/*"
+				"DepotPath"	"."
+				"recursive"	"1"
+			}
+			"FileExclusion"	"*.pdb"
+		}
+
+		// Windows only.
+		"TODO_DEPOT_WINDOWS"
+		{
+			"FileMapping"
+			{
+				"LocalPath"	"windows/*"
+				"DepotPath"	"."
+				"recursive"	"1"
+			}
+			"FileExclusion"	"*.pdb"
+		}
+	}
+}

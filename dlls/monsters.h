@@ -115,6 +115,14 @@ bool FBoxVisible(entvars_t* pevLooker, entvars_t* pevTarget, Vector& vecTargetOr
 #define bits_MEMORY_CUSTOM2 (1 << 30)	   // Monster-specific memory
 #define bits_MEMORY_CUSTOM1 (1 << 31)	   // Monster-specific memory
 
+// BSVR start
+// For when a player in VR holds a barney or scientist at gunpoint
+#define bits_MEMORY_GUNPOINT_ONE (bits_MEMORY_CUSTOM1)
+#define bits_MEMORY_GUNPOINT_TWO (bits_MEMORY_CUSTOM2)
+#define bits_MEMORY_GUNPOINT_THREE (bits_MEMORY_CUSTOM3)
+#define bits_MEMORY_GUNPOINT_ATTACK (bits_MEMORY_CUSTOM4)
+// BSVR end
+
 // trigger conditions for scripted AI
 // these MUST match the CHOICES interface in halflife.fgd for the base monster
 enum
@@ -188,7 +196,36 @@ public:
 	int m_bloodColor;
 	int m_cBloodDecals;
 	int m_material;
-	float m_lifeTime;
+	// BSVR start
+	// float m_lifeTime; - original
+
+	virtual bool IsDraggable() override { return (pev->effects & EF_NODRAW) == 0 && pev->rendermode != kRenderTransTexture; }
+	virtual void HandleDragStart() override
+	{
+		pev->movetype = MOVETYPE_NONE;
+		if (m_pfnTouch)
+			sticky = m_pfnTouch == &CGib::StickyGibTouch;
+		SetThink(nullptr);
+		SetTouch(nullptr);
+		m_hThrower = m_vrDragger; // set this here. once the player let's go we check in StickyGibTouch or BounceGibTouch if we hit an NPC
+	}
+	virtual void HandleDragStop() override
+	{
+		pev->movetype = MOVETYPE_BOUNCE;
+		SetThink(&CGib::WaitTillLand);
+		SetTouch(sticky ? &CGib::StickyGibTouch : &CGib::BounceGibTouch);
+	}
+
+	virtual void UpdateOnRemove() override;
+
+private:
+	bool sticky = false;
+
+	EHandleT<CBaseEntity> m_hThrower;
+
+	static void LimitNumberOfGibs();
+	static int m_numGibs;
+	// BSVR end
 };
 
 

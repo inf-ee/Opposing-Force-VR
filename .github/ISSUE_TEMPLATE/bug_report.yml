@@ -1,0 +1,55 @@
+name: Bug report
+description: Something doesn't work, crashes or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check [Known issues](https://github.com/inf-ee/Opposing-Force-VR#known-issues) first.
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      description: The installer you used, e.g. v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux (native)
+        - Linux (Proton)
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Headset, GPU and OS
+      description: On Linux, also the desktop and X11 or Wayland
+      placeholder: Quest 2 over Steam Link, RTX 3070, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected and what happened instead. Screenshots or videos help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The map or chapter, and what you did. Attach a save if you can.
+      placeholder: |
+        1. Start chapter "Welcome to Black Mesa"
+        2. ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Console log
+      description: |
+        For crashes: add `-condebug` to the mod's launch options in Steam, reproduce the problem,
+        then attach `qconsole.log` from your Half-Life folder.

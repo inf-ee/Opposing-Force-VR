@@ -643,11 +643,22 @@ void CCleansuitScientist::Spawn()
 	SET_MODEL(ENT(pev), "models/cleansuit_scientist.mdl");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
+	// BSVR start
+	pev->scale = CVAR_GET_FLOAT("vr_npcscale");
+	if (pev->scale <= 0.f)
+	{
+		pev->scale = 1.f;
+	}
+	// BSVR end
+
 	pev->solid = SOLID_SLIDEBOX;
 	pev->movetype = MOVETYPE_STEP;
 	m_bloodColor = BLOOD_COLOR_RED;
 	pev->health = gSkillData.cleansuitScientistHealth;
-	pev->view_ofs = Vector(0, 0, 50);  // position of the eyes relative to monster's origin.
+	// BSVR start
+	// pev->view_ofs = Vector(0, 0, 50);  // position of the eyes relative to monster's origin. - original
+	pev->view_ofs = Vector(0, 0, 50 * pev->scale); // position of the eyes relative to monster's origin.
+	// BSVR end
 	m_flFieldOfView = VIEW_FIELD_WIDE; // NOTE: we need a wide field of view so scientists will notice player and say hello
 	m_MonsterState = MONSTERSTATE_NONE;
 
@@ -725,6 +736,12 @@ void CCleansuitScientist::TalkInit()
 
 	m_szGrp[TLK_WOUND] = "SC_WOUND";
 	m_szGrp[TLK_MORTAL] = "SC_MORTAL";
+
+	// BSVR start
+	// Reactions to gibs thrown at him
+	m_szGrp[TLK_GIB_NEUTRAL] = "SC_GIB_NEUT";
+	m_szGrp[TLK_GIB_BLOODY] = "SC_GIB_BLD";
+	// BSVR end
 
 	// get voice for head
 	switch (pev->body % 3)

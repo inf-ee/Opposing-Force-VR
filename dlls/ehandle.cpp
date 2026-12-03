@@ -16,6 +16,8 @@
 #include "util.h"
 #include "cbase.h"
 
+// BSVR start - EHANDLE methods are now inline in the EHandleT<T> template in cbase.h
+#ifdef VR_SDK_ORIGINAL
 edict_t* EHANDLE::Get()
 {
 	if (m_pent)
@@ -63,3 +65,5 @@ CBaseEntity* EHANDLE::operator->()
 {
 	return (CBaseEntity*)GET_PRIVATE(Get());
 }
+#endif
+// BSVR end

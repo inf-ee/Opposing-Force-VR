@@ -161,7 +161,10 @@ void CShockRifle::WeaponIdle()
 
 void CShockRifle::PrimaryAttack()
 {
-	if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD)
+	// BSVR start
+	// if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD) - original
+	if (m_pPlayer->IsWeaponUnderWater())
+	// BSVR end
 	{
 		//Water goes zap.
 		const float flVolume = RANDOM_FLOAT(0.8, 0.9);
@@ -211,6 +214,9 @@ void CShockRifle::PrimaryAttack()
 	m_pPlayer->pev->effects |= EF_MUZZLEFLASH;
 
 #ifndef CLIENT_DLL
+	// BSVR start
+	// The beam starts at the muzzle and flies where the gun points
+#ifdef VR_SDK_ORIGINAL
 	const Vector vecAnglesAim = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle;
 
 	UTIL_MakeVectors(vecAnglesAim);
@@ -220,6 +226,13 @@ void CShockRifle::PrimaryAttack()
 		gpGlobals->v_forward * 16 +
 		gpGlobals->v_right * 9 +
 		gpGlobals->v_up * -7;
+#endif
+	const Vector vecAnglesAim = m_pPlayer->GetWeaponViewAngles();
+
+	UTIL_MakeVectors(vecAnglesAim);
+
+	const auto vecSrc = m_pPlayer->GetGunPosition();
+	// BSVR end
 
 	//Update auto-aim
 	m_pPlayer->GetAutoaimVectorFromPoint(vecSrc, AUTOAIM_10DEGREES);
@@ -244,6 +257,12 @@ void CShockRifle::PrimaryAttack()
 	}
 
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 0.33;
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.2f);
+#endif
+	// BSVR end
 }
 
 void CShockRifle::SecondaryAttack()

@@ -23,6 +23,10 @@
 #include "cbase.h"
 #include "doors.h"
 
+// BSVR start
+#include "vr/VRRotatableEnt.h"
+// BSVR end
+
 
 extern void SetMovedir(entvars_t* ev);
 
@@ -850,11 +854,21 @@ button or trigger field activates the door.
 3)	stone chain
 4)	screechy metal
 */
-class CRotDoor : public CBaseDoor
+class CRotDoor : public CBaseDoor, VRRotatableEnt // BSVR add rotatable
 {
 public:
 	void Spawn() override;
 	void SetToggleState(int state) override;
+
+	// BSVR start
+protected:
+	virtual bool CanDoVRDragRotation(CBaseEntity* pPlayer, Vector& angleStart, Vector& angleEnd) override;
+	virtual void StartVRDragRotation() override;
+	virtual bool SetVRDragRotation(CBaseEntity* pPlayer, const Vector& angles, float delta) override;
+	virtual void StopVRDragRotation() override;
+	virtual CBaseEntity* MyEntityPointer() override { return this; }
+	virtual VRRotatableEnt* MyRotatableEntPtr() override { return this; }
+	// BSVR end
 };
 
 LINK_ENTITY_TO_CLASS(func_door_rotating, CRotDoor);
@@ -919,6 +933,95 @@ void CRotDoor::SetToggleState(int state)
 
 	UTIL_SetOrigin(pev, pev->origin);
 }
+
+// BSVR start
+bool CRotDoor::CanDoVRDragRotation(CBaseEntity* pPlayer, Vector& angleStart, Vector& angleEnd)
+{
+	if (!UTIL_IsMasterTriggered(m_sMaster, pPlayer))
+		return false;
+
+	// door is non-solid
+	if (FBitSet(pev->spawnflags, SF_DOOR_PASSABLE))
+		return false;
+
+	// door can only be used through a trigger
+	if (!FStringNull(pev->targetname))
+		return false;
+
+	m_hActivator = pPlayer;
+	angleStart = m_vecAngle1;
+	angleEnd = m_vecAngle2;
+
+	return true;
+}
+
+void CRotDoor::StartVRDragRotation()
+{
+	if (!FBitSet(pev->spawnflags, SF_DOOR_SILENT))
+		EMIT_SOUND(ENT(pev), CHAN_STATIC, STRING(pev->noiseMoving), 1, ATTN_NORM);
+
+	SetThink(nullptr);
+	SetTouch(nullptr);
+	SetUse(nullptr);
+}
+
+bool CRotDoor::SetVRDragRotation(CBaseEntity* pPlayer, const Vector& angles, float delta)
+{
+	if (m_toggle_state == TS_AT_TOP)
+	{
+		m_toggle_state = TS_GOING_DOWN;
+	}
+	else if (m_toggle_state == TS_AT_BOTTOM)
+	{
+		m_toggle_state = TS_GOING_UP;
+	}
+
+	if (m_toggle_state == TS_GOING_UP && delta >= 1.f)
+	{
+		pev->angles = m_vecAngle2;
+		m_vecFinalAngle = m_vecAngle2;
+		SetMoveDone(&CBaseDoor::DoorHitTop);
+		AngularMoveDone();
+		return false;
+	}
+	else if (m_toggle_state == TS_GOING_DOWN && delta <= 0.f)
+	{
+		pev->angles = m_vecAngle1;
+		m_vecFinalAngle = m_vecAngle1;
+		SetMoveDone(&CBaseDoor::DoorHitBottom);
+		AngularMoveDone();
+		return false;
+	}
+	else
+	{
+		SetThink(nullptr);
+		SetTouch(nullptr);
+		SetUse(nullptr);
+		// ALERT(at_console, "ANGLES: %f %f %f\n", angles.x, angles.y, angles.z);
+		pev->angles = angles;
+		return true;
+	}
+}
+
+void CRotDoor::StopVRDragRotation()
+{
+	SetUse(&CRotDoor::Use);
+
+	if (FBitSet(pev->spawnflags, SF_DOOR_USE_ONLY))
+		SetTouch(&CBaseDoor::DoorTouch);
+
+	if (m_toggle_state == TS_GOING_DOWN)
+	{
+		m_toggle_state = TS_AT_TOP;
+		DoorGoDown();
+	}
+	else if (m_toggle_state == TS_GOING_UP)
+	{
+		m_toggle_state = TS_AT_BOTTOM;
+		DoorGoUp();
+	}
+}
+// BSVR end
 
 
 class CMomentaryDoor : public CBaseToggle

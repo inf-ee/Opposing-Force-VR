@@ -181,6 +181,23 @@ Schedule_t slOtisEnemyDraw[] =
 			0,
 			"Otis Enemy Draw"}};
 
+// BSVR start
+// Disarm otis if gun was drawn due to player pointing gun
+Task_t tlOtisDisarm[] =
+	{
+		{TASK_STOP_MOVING, 0},
+		{TASK_PLAY_SEQUENCE, (float)ACT_DISARM},
+};
+
+Schedule_t slOtisDisarm[] =
+	{
+		{tlOtisDisarm,
+			(int)std::size(tlOtisDisarm),
+			0,
+			0,
+			"Otis Disarm"}};
+// BSVR end
+
 Task_t tlOtFaceTarget[] =
 	{
 		{TASK_SET_ACTIVITY, (float)ACT_IDLE},
@@ -239,6 +256,9 @@ DEFINE_CUSTOM_SCHEDULES(COtis){
 	slOtisEnemyDraw,
 	slOtFaceTarget,
 	slIdleOtStand,
+	// BSVR start
+	slOtisDisarm,
+	// BSVR end
 };
 
 
@@ -447,6 +467,14 @@ void COtis::Spawn()
 	SET_MODEL(ENT(pev), "models/otis.mdl");
 	UTIL_SetSize(pev, VEC_HUMAN_HULL_MIN, VEC_HUMAN_HULL_MAX);
 
+	// BSVR start
+	pev->scale = CVAR_GET_FLOAT("vr_npcscale");
+	if (pev->scale <= 0.f)
+	{
+		pev->scale = 1.f;
+	}
+	// BSVR end
+
 	pev->solid = SOLID_SLIDEBOX;
 	pev->movetype = MOVETYPE_STEP;
 	m_bloodColor = BLOOD_COLOR_RED;
@@ -535,6 +563,12 @@ void COtis::TalkInit()
 	m_szGrp[TLK_WOUND] = "OT_WOUND";
 	m_szGrp[TLK_MORTAL] = "OT_MORTAL";
 
+	// BSVR start
+	// The installer makes these from Otis's own OT_SHOT and OT_SMELL lines
+	m_szGrp[TLK_GIB_NEUTRAL] = "OT_GIB_NEUT";
+	m_szGrp[TLK_GIB_BLOODY] = "OT_GIB_BLD";
+	// BSVR end
+
 	// get voice for head - just one otis voice for now
 	m_voicePitch = 100;
 }
@@ -555,7 +589,10 @@ bool COtis::TakeDamage(entvars_t* pevInflictor, entvars_t* pevAttacker, float fl
 		if (m_hEnemy == NULL)
 		{
 			// If the player was facing directly at me, or I'm already suspicious, get mad
-			if ((m_afMemory & bits_MEMORY_SUSPICIOUS) != 0 || IsFacing(pevAttacker, pev->origin))
+			// BSVR start
+			// if ((m_afMemory & bits_MEMORY_SUSPICIOUS) != 0 || IsFacing(pevAttacker, pev->origin))
+			if ((m_afMemory & bits_MEMORY_SUSPICIOUS) != 0 || UTIL_IsFacing(pevAttacker->origin, pevAttacker->v_angle, pev->origin))
+			// BSVR end
 			{
 				// Alright, now I'm pissed!
 				PlaySentence("OT_MAD", 4, VOL_NORM, ATTN_NORM);
@@ -685,7 +722,10 @@ Schedule_t* COtis::GetScheduleOfType(int Type)
 	switch (Type)
 	{
 	case SCHED_ARM_WEAPON:
-		if (m_hEnemy != NULL)
+		// BSVR start added HasMemory
+		// if (m_hEnemy != NULL)
+		if (m_hEnemy != NULL || (HasMemory(bits_MEMORY_GUNPOINT_THREE) && HasMemory(bits_MEMORY_SUSPICIOUS)))
+		// BSVR end
 		{
 			// face enemy, then draw.
 			return slOtisEnemyDraw;

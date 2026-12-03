@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OfvrInstaller</RootNamespace>
+    <AssemblyName>ofvr-install</AssemblyName>
+    <Version>0.1.0</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- Defaults to Windows; pass -r linux-x64 (or another RID) to dotnet publish to build for another platform. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <!--
+    Everything under payload/ is embedded with a logical name that mirrors the
+    mod folder layout, e.g. "payload/dlls/hl.dll" is installed to "<mod>/dlls/hl.dll".
+    Files already tracked elsewhere in the repository are linked in rather than copied.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="payload\**" LogicalName="payload/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!--
+      The HD weapon view models go to a separate game folder, "<Half-Life>/ofvr_hd/", which the engine puts ahead of
+      "ofvr" when HD models are on. The SD set is in payload/models.
+    -->
+    <EmbeddedResource Include="payload_hd\**" LogicalName="halflife/ofvr_hd/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\network\delta.lst" LogicalName="payload/delta.lst" />
+    <EmbeddedResource Include="..\LICENSE" LogicalName="payload/LICENSE" />
+    <EmbeddedResource Include="..\THIRD_PARTY_LICENSES\**" LogicalName="payload/THIRD_PARTY_LICENSES/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!--
+      The loader DLLs the client was linked against. client.dll imports them implicitly, so Windows looks
+      for them next to hl.exe, not in cl_dlls\. "halflife/" resources are installed into the Half-Life folder.
+    -->
+    <EmbeddedResource Include="..\lib\public\openvr_api.dll" LogicalName="halflife/openvr_api.dll" />
+    <EmbeddedResource Include="..\external\EasyHook\bin\EasyHook32.dll" LogicalName="halflife/EasyHook32.dll" />
+    <!--
+      Linux client.so links against libopenvr_api.so, which hl.sh finds via LD_LIBRARY_PATH in the Half-Life folder.
+    -->
+    <EmbeddedResource Include="..\lib\public\libopenvr_api.so" LogicalName="halflife/libopenvr_api.so" />
+  </ItemGroup>
+</Project>

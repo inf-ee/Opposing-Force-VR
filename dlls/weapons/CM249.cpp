@@ -133,7 +133,10 @@ void CM249::WeaponIdle()
 
 void CM249::PrimaryAttack()
 {
-	if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD)
+	// BSVR start
+	// if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD) - original
+	if (m_pPlayer->IsWeaponUnderWater())
+	// BSVR end
 	{
 		PlayEmptySound();
 
@@ -168,7 +171,10 @@ void CM249::PrimaryAttack()
 
 	m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle);
+	// BSVR start
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 
 	Vector vecSrc = m_pPlayer->GetGunPosition();
 
@@ -250,7 +256,11 @@ void CM249::PrimaryAttack()
 
 	m_pPlayer->pev->punchangle.y = RANDOM_FLOAT(-1, 1);
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle);
+	// BSVR start
+	// The recoil pushes the player away from where the gun points
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 
 	const Vector& vecVelocity = m_pPlayer->pev->velocity;
 
@@ -287,6 +297,12 @@ void CM249::PrimaryAttack()
 		m_pPlayer->pev->velocity.z -= vecInvPushDir.z;
 	}
 #endif
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.5f);
+#endif
+	// BSVR end
 }
 
 void CM249::Reload()

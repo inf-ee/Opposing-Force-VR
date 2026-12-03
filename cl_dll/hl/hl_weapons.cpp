@@ -247,7 +247,11 @@ void CBasePlayerWeapon::Holster()
 {
 	m_fInReload = false; // cancel any reload in progress.
 	g_irunninggausspred = false;
-	m_pPlayer->pev->viewmodel = 0;
+
+	// BSVR start
+	// m_pPlayer->pev->viewmodel = 0; - original
+	gEngfuncs.CL_LoadModel("models/v_hand.mdl", &m_pPlayer->pev->viewmodel);
+	// BSVR end
 }
 
 /*
@@ -259,7 +263,9 @@ Animate weapon model
 */
 void CBasePlayerWeapon::SendWeaponAnim(int iAnim, int body)
 {
-	m_pPlayer->pev->weaponanim = iAnim;
+	// BSVR start commented out original
+	// m_pPlayer->pev->weaponanim = iAnim;
+	// BSVR end
 
 	HUD_SendWeaponAnim(iAnim, body, false);
 }
@@ -775,8 +781,14 @@ void HUD_WeaponsPostThink(local_state_s* from, local_state_s* to, usercmd_t* cmd
 
 	// Don't go firing anything if we have died or are spectating
 	// Or if we don't have a weapon model deployed
+	// BSVR start
+	// Or if the weapon is blocked (e.g. player is using a mounted gun) - Max Makes Mods, 2018-02-04
+	extern bool GetHUDWeaponBlocked();
+	// if ((player.pev->deadflag != (DEAD_DISCARDBODY + 1)) && - original
+	// 	!CL_IsDead() && 0 != player.pev->viewmodel && 0 == g_iUser1)
 	if ((player.pev->deadflag != (DEAD_DISCARDBODY + 1)) &&
-		!CL_IsDead() && 0 != player.pev->viewmodel && 0 == g_iUser1)
+		!CL_IsDead() && 0 != player.pev->viewmodel && 0 == g_iUser1 && !GetHUDWeaponBlocked())
+	// BSVR end
 	{
 		if (player.m_flNextAttack <= 0)
 		{
@@ -846,6 +858,8 @@ void HUD_WeaponsPostThink(local_state_s* from, local_state_s* to, usercmd_t* cmd
 
 	// Make sure that weapon animation matches what the game .dll is telling us
 	//  over the wire ( fixes some animation glitches )
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	if (g_runfuncs && (HUD_GetWeaponAnim() != to->client.weaponanim))
 	{
 		//Make sure the 357 has the right body
@@ -854,6 +868,8 @@ void HUD_WeaponsPostThink(local_state_s* from, local_state_s* to, usercmd_t* cmd
 		// Force a fixed anim down to viewmodel
 		HUD_SendWeaponAnim(to->client.weaponanim, pWeapon->pev->body, true);
 	}
+#endif
+	// BSVR end
 
 	for (i = 0; i < MAX_WEAPONS; i++)
 	{

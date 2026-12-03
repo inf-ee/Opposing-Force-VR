@@ -29,6 +29,8 @@
 #include "ammohistory.h"
 #include "vgui_TeamFortressViewport.h"
 
+#include "vr/VRRenderer.h" // BSVR: VR HUD rendering (VRHUDDrawBegin / VRHUDDrawFinished)
+
 WEAPON* gpActiveSel; // NULL means off, 1 means just the menu bar, otherwise
 					 // this points to the active weapon menu item
 WEAPON* gpLastSel;	 // Last weapon menu selection
@@ -77,6 +79,11 @@ void WeaponsResource::LoadWeaponSprites(WEAPON* pWeapon)
 		iRes = 320;
 	else
 		iRes = 640;
+
+	// BSVR start
+	// The VR HUD and weapon wheel draw only the 640 sheets (textures/hud/640*.png), whatever the window size
+	iRes = 640;
+	// BSVR end
 
 	char sz[256];
 
@@ -858,10 +865,14 @@ bool CHudAmmo::Draw(float flTime)
 		return true;
 
 	// Draw Weapon Menu
-	DrawWList(flTime);
+	// BSVR start
+	// Don't draw HUD weapons in VR - Max Makes Mods, 2018-01-07
+	// DrawWList(flTime);
 
 	// Draw ammo pickup history
-	gHR.DrawAmmoHistory(flTime);
+	// Don't draw ammo pick up history in VR - Max Makes Mods, 2018-01-07
+	// gHR.DrawAmmoHistory(flTime);
+	// BSVR end
 
 	if ((m_iFlags & HUD_ACTIVE) == 0)
 		return false;
@@ -900,6 +911,8 @@ bool CHudAmmo::Draw(float flTime)
 
 	// Does this weapon have a clip?
 	y = ScreenHeight - gHUD.m_iFontHeight - gHUD.m_iFontHeight / 2;
+
+	gVRRenderer.VRHUDDrawBegin(VRHUDRenderType::AMMO); // BSVR
 
 	// Does weapon have any ammo at all?
 	if (m_pWeapon->iAmmoType > 0)
@@ -978,6 +991,9 @@ bool CHudAmmo::Draw(float flTime)
 			SPR_DrawAdditive(0, x, y - iOffset, &m_pWeapon->rcAmmo2);
 		}
 	}
+
+	gVRRenderer.VRHUDDrawFinished(); // BSVR
+
 	return true;
 }
 
@@ -1302,3 +1318,65 @@ client_sprite_t* GetSpriteList(client_sprite_t* pList, const char* psz, int iRes
 
 	return NULL;
 }
+
+// BSVR start
+int CHudAmmo::FirstSlotWithWeapon()
+{
+	for (int slot = 0; slot < MAX_WEAPON_SLOTS; slot++)
+	{
+		if (FirstSlotPosWithWeapon(slot) >= 0)
+		{
+			return slot;
+		}
+	}
+	return -1;
+}
+
+int CHudAmmo::FirstSlotPosWithWeapon(const int slot)
+{
+	for (int pos = 0; pos < MAX_WEAPON_POSITIONS; pos++)
+	{
+		WEAPON* wsp = gWR.GetWeaponSlot(slot, pos);
+		if (wsp && gWR.HasAmmo(wsp))
+		{
+			return pos;
+		}
+	}
+	return -1;
+}
+
+int CHudAmmo::LastSlotWithWeapon()
+{
+	for (int slot = MAX_WEAPON_SLOTS - 1; slot >= 0; slot--)
+	{
+		if (FirstSlotPosWithWeapon(slot) >= 0)
+		{
+			return slot;
+		}
+	}
+	return -1;
+}
+
+int CHudAmmo::LastSlotPosWithWeapon(const int slot)
+{
+	for (int pos = MAX_WEAPON_POSITIONS - 1; pos >= 0; pos--)
+	{
+		WEAPON* wsp = gWR.GetWeaponSlot(slot, pos);
+		if (wsp && gWR.HasAmmo(wsp))
+		{
+			return pos;
+		}
+	}
+	return -1;
+}
+
+bool CHudAmmo::IsCurrentWeaponFirstWeapon()
+{
+	return m_pWeapon != nullptr && m_pWeapon->iSlot <= FirstSlotWithWeapon() && m_pWeapon->iSlotPos <= FirstSlotPosWithWeapon(m_pWeapon->iSlot);
+}
+
+bool CHudAmmo::IsCurrentWeaponLastWeapon()
+{
+	return m_pWeapon != nullptr && m_pWeapon->iSlot >= LastSlotWithWeapon() && m_pWeapon->iSlotPos >= LastSlotPosWithWeapon(m_pWeapon->iSlot);
+}
+// BSVR end

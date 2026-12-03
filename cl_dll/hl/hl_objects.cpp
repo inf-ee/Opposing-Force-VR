@@ -38,11 +38,23 @@ void UpdateBeams()
 	cl_entity_t* pthisplayer = gEngfuncs.GetLocalPlayer();
 	int idx = pthisplayer->index;
 
+	// BSVR start
 	// Get our exact viewangles from engine
+#ifdef VR_SDK_ORIGINAL
 	gEngfuncs.GetViewAngles((float*)angles);
 
 	// Determine our last predicted origin
 	HUD_GetLastOrg((float*)&origin);
+#endif
+	cl_entity_s* viewModel = gEngfuncs.GetViewModel();
+	if (viewModel == nullptr)
+		return;
+
+	VectorCopy(viewModel->curstate.origin, origin);
+	VectorCopy(viewModel->curstate.angles, angles);
+
+	angles.x = -angles.x;
+	// BSVR end
 
 	AngleVectors(angles, forward, right, up);
 

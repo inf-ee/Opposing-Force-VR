@@ -2,6 +2,13 @@
 !lib/public/SDL2.lib
 !utils/procinfo/lib/win32_vc6/procinfo.lib
 !utils/vgui/lib/win32_vc16/vgui.lib
-
-# CMake build folder
-build
+# IDE settings
+.vscode/settings.json
+# Never commit
+steam_appid.txt
+*.pdb
+# Installer (payload DLLs come from the mod build; liblist.gam stays tracked)
+installer/bin/
+installer/obj/
+installer/payload/dlls/
+installer/payload/cl_dlls/

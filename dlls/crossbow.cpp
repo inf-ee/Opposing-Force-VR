@@ -285,10 +285,13 @@ void CCrossbow::Holster()
 {
 	m_fInReload = false; // cancel any reload in progress.
 
-	if (m_pPlayer->m_iFOV != 0)
-	{
-		SecondaryAttack();
-	}
+	// BSVR start
+	// no zoom in VR!
+	// if (m_pPlayer->m_iFOV != 0)
+	// {
+	// 	SecondaryAttack();
+	// }
+	// BSVR end
 
 	m_pPlayer->m_flNextAttack = UTIL_WeaponTimeBase() + 0.5;
 	if (0 != m_iClip)
@@ -299,7 +302,9 @@ void CCrossbow::Holster()
 
 void CCrossbow::PrimaryAttack()
 {
-
+	// BSVR start
+	// no zoom in VR!
+#ifdef VR_SDK_ORIGINAL
 #ifdef CLIENT_DLL
 	if (m_pPlayer->m_iFOV != 0 && bIsMultiplayer())
 #else
@@ -309,6 +314,8 @@ void CCrossbow::PrimaryAttack()
 		FireSniperBolt();
 		return;
 	}
+#endif
+	// BSVR end
 
 	FireBolt();
 }
@@ -341,10 +348,17 @@ void CCrossbow::FireSniperBolt()
 	// player "shoot" animation
 	m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	Vector anglesAim = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle;
 	UTIL_MakeVectors(anglesAim);
 	Vector vecSrc = m_pPlayer->GetGunPosition() - gpGlobals->v_up * 2;
 	Vector vecDir = gpGlobals->v_forward;
+#endif
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	Vector vecSrc = m_pPlayer->GetGunPosition();   // -gpGlobals->v_up * 2;
+	Vector vecDir = m_pPlayer->GetAutoaimVector(); //gpGlobals->v_forward;
+	// BSVR end
 
 	UTIL_TraceLine(vecSrc, vecSrc + vecDir * 8192, dont_ignore_monsters, m_pPlayer->edict(), &tr);
 
@@ -356,6 +370,12 @@ void CCrossbow::FireSniperBolt()
 		ApplyMultiDamage(pev, m_pPlayer->pev);
 	}
 #endif
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.25f);
+#endif
+	// BSVR end
 }
 
 void CCrossbow::FireBolt()
@@ -384,20 +404,35 @@ void CCrossbow::FireBolt()
 	// player "shoot" animation
 	m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	Vector anglesAim = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle;
 	UTIL_MakeVectors(anglesAim);
 
 	anglesAim.x = -anglesAim.x;
 	Vector vecSrc = m_pPlayer->GetGunPosition() - gpGlobals->v_up * 2;
 	Vector vecDir = gpGlobals->v_forward;
+#endif
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+
+	Vector vecSrc = m_pPlayer->GetGunPosition();   // -gpGlobals->v_up * 2;
+	Vector vecDir = m_pPlayer->GetAutoaimVector(); // gpGlobals->v_forward;
+
+	// BSVR end
 
 #ifndef CLIENT_DLL
 	CCrossbowBolt* pBolt = CCrossbowBolt::BoltCreate();
 	pBolt->pev->origin = vecSrc;
-	pBolt->pev->angles = anglesAim;
+	// BSVR start
+	// pBolt->pev->angles = anglesAim; - original
+	pBolt->pev->angles = m_pPlayer->GetAimAngles();
+	// BSVR end
 	pBolt->pev->owner = m_pPlayer->edict();
 
-	if (m_pPlayer->pev->waterlevel == 3)
+	// BSVR start
+	// if (m_pPlayer->pev->waterlevel == 3) - original
+	if (m_pPlayer->IsWeaponUnderWater())
+	// BSVR end
 	{
 		pBolt->pev->velocity = vecDir * BOLT_WATER_VELOCITY;
 		pBolt->pev->speed = BOLT_WATER_VELOCITY;
@@ -422,11 +457,20 @@ void CCrossbow::FireBolt()
 		m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 5.0;
 	else
 		m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 0.75;
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.5f);
+#endif
+	// BSVR end
 }
 
 
 void CCrossbow::SecondaryAttack()
 {
+	// BSVR start
+	// no zoom in VR!
+#ifdef VR_SDK_ORIGINAL
 	if (m_pPlayer->m_iFOV != 0)
 	{
 		m_pPlayer->m_iFOV = 0; // 0 means reset to default fov
@@ -438,6 +482,10 @@ void CCrossbow::SecondaryAttack()
 
 	pev->nextthink = UTIL_WeaponTimeBase() + 0.1;
 	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 1.0;
+#endif
+
+	FireSniperBolt();
+	// BSVR end
 }
 
 
@@ -446,10 +494,13 @@ void CCrossbow::Reload()
 	if (m_pPlayer->ammo_bolts <= 0)
 		return;
 
-	if (m_pPlayer->m_iFOV != 0)
-	{
-		SecondaryAttack();
-	}
+	// BSVR start
+	// no zoom in VR!
+	// if (m_pPlayer->m_iFOV != 0)
+	// {
+	// 	SecondaryAttack();
+	// }
+	// BSVR end
 
 	if (DefaultReload(5, CROSSBOW_RELOAD, 4.5))
 	{

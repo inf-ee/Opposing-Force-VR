@@ -1,0 +1,38 @@
+#
+# ReactPhysics3D static library Makefile for x86 Linux
+# Builds libreactphysics3d.a from sources in external/reactphysics3d/src/
+#
+
+RP3D_SRC_DIR=$(SOURCE_DIR)/external/reactphysics3d/include
+RP3D_LIB_DIR=$(SOURCE_DIR)/external/reactphysics3d/lib/Linux
+RP3D_OBJ_DIR=$(BUILD_OBJ_DIR)/rp3d
+
+# NDEBUG like the Windows Release build of this library: its asserts are debug checks, and the VR code trips
+# DynamicAABBTree::updateObject's (abort in game)
+RP3D_CFLAGS=-std=c++17 -O3 -DNDEBUG -fexceptions -include cstdint -m32 \
+	-march=pentium-m -mfpmath=387 -mno-sse \
+	-fno-strict-aliasing -w \
+	-DIS_DOUBLE_PRECISION_ENABLED \
+	-I$(RP3D_SRC_DIR)
+
+RP3D_SRCS=$(shell find $(RP3D_SRC_DIR) -name "*.cpp")
+RP3D_OBJS=$(patsubst $(RP3D_SRC_DIR)/%.cpp,$(RP3D_OBJ_DIR)/%.o,$(RP3D_SRCS))
+
+RP3D_LIB=$(RP3D_LIB_DIR)/libreactphysics3d.a
+
+all: $(RP3D_LIB)
+
+# Each rule creates its object folder: with make -j a separate folder step ran alongside the compiles
+$(RP3D_OBJ_DIR)/%.o: $(RP3D_SRC_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CPLUS) $(RP3D_CFLAGS) -o $@ -c $<
+
+$(RP3D_LIB): $(RP3D_OBJS)
+	@mkdir -p $(dir $@)
+	-rm -f $@
+	# D: no timestamps or owner ids in the archive, so a rebuild in build-steamrt.sh is byte-identical
+	$(AR) rcsD $@ $^
+
+clean:
+	-rm -rf $(RP3D_OBJ_DIR)
+	-rm -f $(RP3D_LIB)

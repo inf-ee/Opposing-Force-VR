@@ -23,6 +23,9 @@
 #include <string.h>
 #include <stdio.h>
 #include "parsemsg.h"
+// BSVR start
+#include "vr/VRRenderer.h"
+// BSVR end
 
 DECLARE_MESSAGE(m_Train, Train)
 
@@ -54,16 +57,33 @@ bool CHudTrain::Draw(float fTime)
 	{
 		int r, g, b, x, y;
 
+		// BSVR start - moved down
+#ifdef VR_SDK_ORIGINAL
 		r = giR;
 		g = giG;
 		b = giB;
 		SPR_Set(m_hSprite, r, g, b);
+#endif
+		// BSVR end
 
 		// This should show up to the right and part way up the armor number
 		y = ScreenHeight - SPR_Height(m_hSprite, 0) - gHUD.m_iFontHeight;
 		x = ScreenWidth / 3 + SPR_Width(m_hSprite, 0) / 4;
 
+		// BSVR start
+		gVRRenderer.VRHUDDrawBegin(VRHUDRenderType::TRAINCONTROLS);
+
+		r = giR;
+		g = giG;
+		b = giB;
+		SPR_Set(m_hSprite, r, g, b);
+		// BSVR end
+
 		SPR_DrawAdditive(m_iPos - 1, x, y, NULL);
+
+		// BSVR start
+		gVRRenderer.VRHUDDrawFinished();
+		// BSVR end
 	}
 
 	return true;

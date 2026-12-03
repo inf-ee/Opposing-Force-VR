@@ -27,6 +27,10 @@
 #include "GameStudioModelRenderer.h"
 #include "Exports.h"
 
+// BSVR start
+#include "vr/VRRenderer.h"
+// BSVR end
+
 //
 // Override the StudioModelRender virtual member functions here to implement custom bone
 // setup, blending, etc.
@@ -82,6 +86,10 @@ R_StudioInit
 void R_StudioInit()
 {
 	g_StudioRenderer.Init();
+
+	// BSVR start
+	gVRRenderer.Init();
+	// BSVR end
 }
 
 // The simple drawing interface we'll pass back to the engine

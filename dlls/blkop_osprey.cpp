@@ -47,7 +47,10 @@ public:
 	void Spawn() override;
 	void Precache() override;
 	int Classify() override { return CLASS_MACHINE; }
-	int BloodColor() override { return DONT_BLEED; }
+	// BSVR start - BloodColor() is not virtual in VR (see CBaseEntity)
+	// int BloodColor() override { return DONT_BLEED; } - original
+	int BloodColor() { return DONT_BLEED; }
+	// BSVR end
 	void Killed(entvars_t* pevAttacker, int iGib) override;
 
 	void UpdateGoal();

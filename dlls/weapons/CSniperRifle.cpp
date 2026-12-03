@@ -113,7 +113,10 @@ void CSniperRifle::WeaponIdle()
 
 void CSniperRifle::PrimaryAttack()
 {
-	if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD)
+	// BSVR start
+	// if (m_pPlayer->pev->waterlevel == WATERLEVEL_HEAD) - original
+	if (m_pPlayer->IsWeaponUnderWater())
+	// BSVR end
 	{
 		PlayEmptySound();
 		m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 1.0f;
@@ -132,7 +135,10 @@ void CSniperRifle::PrimaryAttack()
 
 	m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
-	Vector vecAngles = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle;
+	// BSVR start
+	// Vector vecAngles = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle; - original
+	Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
+	// BSVR end
 
 	UTIL_MakeVectors(vecAngles);
 
@@ -154,10 +160,19 @@ void CSniperRifle::PrimaryAttack()
 
 	m_flNextPrimaryAttack = UTIL_WeaponTimeBase() + 2.0f;
 	m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 2.0f;
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.8f);
+#endif
+	// BSVR end
 }
 
 void CSniperRifle::SecondaryAttack()
 {
+	// BSVR start
+	// No zoom in VR
+#ifdef VR_SDK_ORIGINAL
 	EMIT_SOUND_DYN(m_pPlayer->edict(), CHAN_ITEM, "weapons/sniper_zoom.wav", VOL_NORM, ATTN_NORM, 0, PITCH_NORM);
 
 	ToggleZoom();
@@ -166,6 +181,8 @@ void CSniperRifle::SecondaryAttack()
 	pev->nextthink = 0.1;
 
 	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.5;
+#endif
+	// BSVR end
 }
 
 void CSniperRifle::Reload()

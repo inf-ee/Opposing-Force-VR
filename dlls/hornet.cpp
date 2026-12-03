@@ -96,9 +96,13 @@ void CHornet::Spawn()
 	SetTouch(&CHornet::DieTouch);
 	SetThink(&CHornet::StartTrack);
 
+	// BSVR start - commented out
+#ifdef VR_SDK_ORIGINAL
 	edict_t* pSoundEnt = pev->owner;
 	if (!pSoundEnt)
 		pSoundEnt = edict();
+#endif
+	// BSVR end
 
 	if (!FNullEnt(pev->owner) && (pev->owner->v.flags & FL_CLIENT) != 0)
 	{
@@ -411,7 +415,10 @@ void CHornet::DieTouch(CBaseEntity* pOther)
 {
 	//Only deal damage if the owner exists in this map.
 	//Hornets that transition without their owner (e.g. Alien Grunt) will otherwise pass a null pointer down to TakeDamage.
-	if (pOther && 0 != pOther->pev->takedamage && nullptr != pev->owner)
+	// BSVR start
+	// if (pOther && 0 != pOther->pev->takedamage && nullptr != pev->owner) - original
+	if (pOther && 0 != pOther->pev->takedamage && !(pOther->IsPlayer() && pOther->edict() == pev->owner))
+	// BSVR end
 	{ // do the damage
 
 		switch (RANDOM_LONG(0, 2))

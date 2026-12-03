@@ -47,7 +47,7 @@ public:
 	void Spawn() override;
 	void Precache() override;
 	int Classify() override { return CLASS_MACHINE; }
-	int BloodColor() override { return DONT_BLEED; }
+	int BloodColor() { return DONT_BLEED; }
 	void Killed(entvars_t* pevAttacker, int iGib) override;
 
 	void UpdateGoal();
@@ -407,7 +407,10 @@ void COsprey::FlyThink()
 			do
 			{
 				m_pGoalEnt = CBaseEntity::Instance(FIND_ENTITY_BY_TARGETNAME(NULL, STRING(m_pGoalEnt->pev->target)));
-			} while (m_pGoalEnt->pev->speed < 400 && !HasDead());
+				// BSVR start
+				// } while (m_pGoalEnt->pev->speed < 400 && !HasDead());
+			} while (m_pGoalEnt && m_pGoalEnt->pev->speed < 400 && !HasDead());
+			// BSVR end
 			UpdateGoal();
 		}
 	}

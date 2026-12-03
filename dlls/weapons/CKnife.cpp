@@ -74,6 +74,14 @@ void CKnife::Holster()
 
 void CKnife::PrimaryAttack()
 {
+	// BSVR start
+	if (CVAR_GET_FLOAT("vr_crowbar_vanilla_attack_enabled") == 0.f)
+	{
+		SetThink(nullptr);
+		return;
+	}
+	// BSVR end
+
 	if (!Swing(true) && !UTIL_UseOldWeapons())
 	{
 #ifndef CLIENT_DLL
@@ -89,7 +97,10 @@ bool CKnife::Swing(const bool bFirst)
 
 	TraceResult tr;
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+	// BSVR start
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 	Vector vecSrc = m_pPlayer->GetGunPosition();
 	Vector vecEnd = vecSrc + gpGlobals->v_forward * 32;
 

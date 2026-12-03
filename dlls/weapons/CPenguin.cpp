@@ -136,7 +136,10 @@ void CPenguin::PrimaryAttack()
 {
 	if (0 != m_pPlayer->m_rgAmmo[m_iPrimaryAmmoType])
 	{
-		UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+		// BSVR start
+		// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
+		UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+		// BSVR end
 
 		Vector vecSrc = m_pPlayer->pev->origin;
 
@@ -165,7 +168,11 @@ void CPenguin::PrimaryAttack()
 			m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
 #ifndef CLIENT_DLL
-			auto penguin = CBaseEntity::Create("monster_penguin", tr.vecEndPos, m_pPlayer->pev->v_angle, m_pPlayer->edict());
+			// BSVR start
+			// The penguin leaves from the hand, facing where the hand points
+			// auto penguin = CBaseEntity::Create("monster_penguin", tr.vecEndPos, m_pPlayer->pev->v_angle, m_pPlayer->edict()); - original
+			auto penguin = CBaseEntity::Create("monster_penguin", m_pPlayer->GetGunPosition(), m_pPlayer->GetWeaponAngles(), m_pPlayer->edict());
+			// BSVR end
 
 			penguin->pev->velocity = m_pPlayer->pev->velocity + (gpGlobals->v_forward * 200);
 #endif

@@ -186,7 +186,22 @@ void CBarnacle::BarnacleThink()
 			m_flAltitude -= BARNACLE_PULL_SPEED;
 			vecNewEnemyOrigin.z += BARNACLE_PULL_SPEED;
 
-			if (fabs(pev->origin.z - (vecNewEnemyOrigin.z + m_hEnemy->pev->view_ofs.z - 8)) < BARNACLE_BODY_HEIGHT)
+			// BSVR start
+			float eyeHeightOffset = 0.f;
+			if (m_hEnemy->IsPlayer())
+			{
+				// RL crouching/ducking/lying down can put view offset so far down that barnacle doesn't detect the player correctly.
+				// So instead we simply use the player's bbox values, as they are aligned with the VR headset. - Max Makes Mods, 2019-05-26
+				eyeHeightOffset = m_hEnemy->pev->maxs.z;
+			}
+			else
+			{
+				eyeHeightOffset = m_hEnemy->pev->view_ofs.z - 8;
+			}
+
+			// if (fabs(pev->origin.z - (vecNewEnemyOrigin.z + m_hEnemy->pev->view_ofs.z - 8)) < BARNACLE_BODY_HEIGHT) - original
+			if (fabs(pev->origin.z - (vecNewEnemyOrigin.z + eyeHeightOffset)) < BARNACLE_BODY_HEIGHT)
+			// BSVR end
 			{
 				// prey has just been lifted into position ( if the victim origin + eye height + 8 is higher than the bottom of the barnacle, it is assumed that the head is within barnacle's body )
 				m_fLiftingPrey = false;
@@ -302,6 +317,23 @@ void CBarnacle::BarnacleThink()
 				m_flKillVictimTime = -1; // set this to a bogus time while the victim is lifted.
 
 				m_flAltitude = (pev->origin.z - pTouchEnt->EyePosition().z);
+
+
+				// BSVR start
+				// // check if a scientist walked into the barnacle tongue while following a player, or after being pushed by the player
+				// if (FClassnameIs(pTouchEnt->pev, "monster_scientist"))
+				// {
+				// 	CBaseMonster* pMonster = dynamic_cast<CBaseMonster*>(pTouchEnt);
+				// 	if (pMonster)
+				// 	{
+				// 		// scientists use bits_COND_SPECIAL1 as bits_COND_CLIENT_PUSH
+				// 		if (pMonster->HasConditions(bits_COND_SPECIAL1) || pMonster->IsFollowing())
+				// 		{
+				// 			UTIL_VRGiveAchievementAll(VRAchievement::HID_ROPES);
+				// 		}
+				// 	}
+				// }
+				// BSVR end
 			}
 		}
 		else

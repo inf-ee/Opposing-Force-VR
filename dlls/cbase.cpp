@@ -143,6 +143,13 @@ int GetNewDLLFunctions(NEW_DLL_FUNCTIONS* pFunctionTable, int* interfaceVersion)
 
 int DispatchSpawn(edict_t* pent)
 {
+	// BSVR start
+	// Don't spawn entities in game loaded from invalid savegame (see world.cpp RestoreGlobalState)
+	extern bool g_didRestoreSaveGameFail;
+	if (g_didRestoreSaveGameFail)
+		return -1;
+	// BSVR end
+
 	CBaseEntity* pEntity = (CBaseEntity*)GET_PRIVATE(pent);
 
 	if (pEntity)
@@ -324,6 +331,13 @@ CBaseEntity* FindGlobalEntity(string_t classname, string_t globalname)
 
 int DispatchRestore(edict_t* pent, SAVERESTOREDATA* pSaveData, int globalEntity)
 {
+	// BSVR start
+	// Don't restore entities in game loaded from invalid savegame (see world.cpp RestoreGlobalState)
+	extern bool g_didRestoreSaveGameFail;
+	if (g_didRestoreSaveGameFail)
+		return -1;
+	// BSVR end
+
 	gpGlobals->time = pSaveData->time;
 
 	CBaseEntity* pEntity = (CBaseEntity*)GET_PRIVATE(pent);
@@ -377,14 +391,17 @@ int DispatchRestore(edict_t* pent, SAVERESTOREDATA* pSaveData, int globalEntity)
 			}
 		}
 
+		// BSVR start
+		pEntity->Restore(restoreHelper);
+		// BSVR end
 		if ((pEntity->ObjectCaps() & FCAP_MUST_SPAWN) != 0)
 		{
-			pEntity->Restore(restoreHelper);
+			// pEntity->Restore(restoreHelper); - original
 			pEntity->Spawn();
 		}
 		else
 		{
-			pEntity->Restore(restoreHelper);
+			// pEntity->Restore(restoreHelper); - original
 			pEntity->Precache();
 		}
 
@@ -689,6 +706,23 @@ bool CBaseEntity::IsDormant()
 
 bool CBaseEntity::IsInWorld()
 {
+	// BSVR start	// position
+	if (pev->origin.x >= 8192)
+		return false;
+	if (pev->origin.y >= 8192)
+		return false;
+	if (pev->origin.z >= 8192)
+		return false;
+	if (pev->origin.x <= -8192)
+		return false;
+	if (pev->origin.y <= -8192)
+		return false;
+	if (pev->origin.z <= -8192)
+		return false;
+	// BSVR end
+
+	// BSVR start original
+#ifdef VR_SDK_ORIGINAL
 	// position
 	if (pev->origin.x >= 4096)
 		return false;
@@ -715,6 +749,8 @@ bool CBaseEntity::IsInWorld()
 		return false;
 	if (pev->velocity.z <= -2000)
 		return false;
+#endif
+	// BSVR end
 
 	return true;
 }

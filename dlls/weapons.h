@@ -18,6 +18,12 @@
 #include "effects.h"
 #include "weaponinfo.h"
 
+// BSVR start
+#ifdef CLIENT_DLL
+extern void VRRegisterRecoil(float intensity);
+#endif
+// BSVR end
+
 class CBasePlayer;
 class CBasePlayerWeapon;
 
@@ -60,10 +66,24 @@ public:
 	void EXPORT TumbleThink();
 
 	virtual void BounceSound();
-	int BloodColor() override { return DONT_BLEED; }
+	// BSVR start - commented out
+	int BloodColor() { return DONT_BLEED; }
+	// BSVR end
 	void Killed(entvars_t* pevAttacker, int iGib) override;
 
 	bool m_fRegisteredSound; // whether or not this grenade has issued its DANGER sound to the world sound list yet.
+
+	// BSVR start
+	virtual bool IsDraggable() override;
+	virtual void HandleDragStart() override;
+	virtual void HandleDragStop() override;
+	virtual void HandleDragUpdate(const Vector& origin, const Vector& velocity, const Vector& angles) override;
+	virtual void BaseBalled(CBaseEntity* pPlayer, const Vector& velocity) override;
+
+private:
+	void (CBaseEntity ::*m_backupThink)(void) = nullptr;
+	void (CBaseEntity ::*m_backupTouch)(CBaseEntity* pOther) = nullptr;
+	// BSVR end
 };
 
 // constant items
@@ -71,6 +91,10 @@ public:
 #define ITEM_ANTIDOTE 2
 #define ITEM_SECURITY 3
 #define ITEM_BATTERY 4
+
+// BSVR start
+#define WEAPON_BAREHAND    255
+// BSVR end
 
 #define MAX_NORMAL_BATTERY 100
 
@@ -109,7 +133,10 @@ public:
 #define ROCKET_MAX_CARRY 5
 #define HANDGRENADE_MAX_CARRY 10
 #define SATCHEL_MAX_CARRY 5
-#define TRIPMINE_MAX_CARRY 5
+// BSVR start
+// #define TRIPMINE_MAX_CARRY 5
+#define TRIPMINE_MAX_CARRY 10 // tripmines are fun, allow player to carry 10
+// BSVR end
 #define SNARK_MAX_CARRY 15
 #define HORNET_MAX_CARRY 8
 #define M203_GRENADE_MAX_CARRY 10
@@ -242,6 +269,28 @@ inline int giAmmoIndex = 0;
 
 void AddAmmoNameToAmmoRegistry(const char* szAmmoname, const char* weaponName);
 
+// BSVR start
+inline bool IsWeaponWithRange(int iId)
+{
+	return iId == WEAPON_GLOCK || iId == WEAPON_PYTHON || iId == WEAPON_MP5 || iId == WEAPON_CROSSBOW || iId == WEAPON_SHOTGUN || iId == WEAPON_RPG || iId == WEAPON_GAUSS || iId == WEAPON_EGON || iId == WEAPON_HORNETGUN || iId == WEAPON_EAGLE || iId == WEAPON_M249 || iId == WEAPON_DISPLACER || iId == WEAPON_SHOCKRIFLE || iId == WEAPON_SPORELAUNCHER || iId == WEAPON_SNIPERRIFLE;
+}
+
+inline bool IsWeapon(int iId)
+{
+	return iId == WEAPON_CROWBAR || iId == WEAPON_GLOCK || iId == WEAPON_PYTHON || iId == WEAPON_MP5 || iId == WEAPON_CROSSBOW || iId == WEAPON_SHOTGUN || iId == WEAPON_RPG || iId == WEAPON_GAUSS || iId == WEAPON_EGON || iId == WEAPON_HANDGRENADE || iId == WEAPON_TRIPMINE || iId == WEAPON_SATCHEL || iId == WEAPON_SNARK || iId == WEAPON_GRAPPLE || iId == WEAPON_EAGLE || iId == WEAPON_PIPEWRENCH || iId == WEAPON_M249 || iId == WEAPON_DISPLACER || iId == WEAPON_SHOCKRIFLE || iId == WEAPON_SPORELAUNCHER || iId == WEAPON_SNIPERRIFLE || iId == WEAPON_KNIFE || iId == WEAPON_PENGUIN;
+}
+
+inline bool IsExplosiveWeapon(int iId)
+{
+	return iId == WEAPON_SNARK || iId == WEAPON_HANDGRENADE || iId == WEAPON_TRIPMINE || iId == WEAPON_SATCHEL || iId == WEAPON_PENGUIN;
+}
+
+inline bool IsWeaponWithVRLaserSpot(int iId)
+{
+	return IsWeaponWithRange(iId) && iId != WEAPON_RPG && iId != WEAPON_HORNETGUN && iId != WEAPON_DISPLACER && iId != WEAPON_SHOCKRIFLE && iId != WEAPON_SPORELAUNCHER;
+}
+// BSVR end
+
 // Items that the player has in their inventory that they can use
 class CBasePlayerItem : public CBaseAnimating
 {
@@ -331,6 +380,19 @@ class CBasePlayerWeapon : public CBasePlayerItem
 public:
 	bool Save(CSave& save) override;
 	bool Restore(CRestore& restore) override;
+
+	// BSVR start
+	// upstream declares this as void; this SDK's KeyValue returns bool
+	bool KeyValue(KeyValueData* pkvd) override
+	{
+		const bool handled = CBasePlayerItem::KeyValue(pkvd);
+		// Hackhack, set pev->scale here for all world weapons,
+		// as they are way too big in VR.
+		// TODO: Once all weapon models are fixed, remove this code.
+		pev->scale = 0.7f;
+		return handled;
+	}
+	// BSVR end
 
 	static TYPEDESCRIPTION m_SaveData[];
 
@@ -564,6 +626,11 @@ private:
 	unsigned short m_usFireGlock2;
 };
 
+// BSVR start
+float GetMeleeSwingSpeed();
+float GetWeaponScale(const char* weaponModelName);
+// BSVR end
+
 enum crowbar_e
 {
 	CROWBAR_IDLE = 0,
@@ -587,6 +654,10 @@ public:
 	void EXPORT Smack();
 	bool GetItemInfo(ItemInfo* p) override;
 
+	// BSVR start
+	virtual void ItemPostFrame(void);
+	// BSVR end
+
 	void PrimaryAttack() override;
 	bool Swing(bool fFirst);
 	bool Deploy() override;
@@ -605,6 +676,14 @@ public:
 
 private:
 	unsigned short m_usCrowbar;
+
+// BSVR start
+#ifndef CLIENT_DLL
+	// Stuff for VR swinging
+	bool playedWooshSound = false;
+	float lastWooshSoundTime = 0;
+#endif
+	// BSVR end
 };
 
 enum python_e
@@ -1234,6 +1313,14 @@ public:
 
 private:
 	unsigned short m_usTripFire;
+
+// BSVR start
+#ifndef CLIENT_DLL
+	// "ghost" tripmine used in VR to show where the mine will be placed
+	void UpdateGhost();
+	EHandleT<CBaseEntity> m_hGhost;
+#endif
+	// BSVR end
 };
 
 enum squeak_e
@@ -1260,6 +1347,10 @@ public:
 	void Holster() override;
 	void WeaponIdle() override;
 	bool m_fJustThrown;
+
+	// BSVR start
+	void Throw();
+	// BSVR end
 
 	bool UseDecrement() override
 	{

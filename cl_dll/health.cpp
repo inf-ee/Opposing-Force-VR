@@ -24,6 +24,11 @@
 #include "hud.h"
 #include "cl_util.h"
 #include "parsemsg.h"
+
+// BSVR start
+#include "vr/VRRenderer.h"
+// BSVR end
+
 #include <string.h>
 
 
@@ -107,8 +112,17 @@ bool CHudHealth::MsgFunc_Health(const char* pszName, int iSize, void* pbuf)
 	if (x != m_iHealth)
 	{
 		m_fFade = FADE_TIME;
-		m_iHealth = x;
+		// BSVR start
+		// m_iHealth = x; - original
+		// BSVR end
 	}
+
+	// BSVR start
+	m_healthLost = x < m_iHealth;
+	m_healthGained = x > m_iHealth;
+
+	m_iHealth = x;
+	// BSVR end
 
 	return true;
 }
@@ -222,6 +236,10 @@ bool CHudHealth::Draw(float flTime)
 			gHUD.getNightVisionHudItemColor(r, g, b);
 		}
 
+		// BSVR start
+		gVRRenderer.VRHUDDrawBegin(VRHUDRenderType::HEALTH);
+		// BSVR end
+
 		SPR_Set(gHUD.GetSprite(m_HUD_cross), r, g, b);
 		SPR_DrawAdditive(0, x, y, &gHUD.GetSpriteRect(m_HUD_cross));
 
@@ -253,10 +271,25 @@ bool CHudHealth::Draw(float flTime)
 		}
 
 		FillRGBA(x, y, iWidth, iHeight, barR, barG, barB, a);
+
+		// BSVR start
+		gVRRenderer.VRHUDDrawFinished();
+		// BSVR end
 	}
 
+	// BSVR start
+	gVRRenderer.VRHUDDrawBegin(VRHUDRenderType::DAMAGEDECALS);
 	DrawDamage(flTime);
-	return DrawPain(flTime);
+	gVRRenderer.VRHUDDrawFinished();
+
+	gVRRenderer.VRHUDDrawBegin(VRHUDRenderType::PAIN);
+	bool painResult = DrawPain(flTime);
+	gVRRenderer.VRHUDDrawFinished();
+
+	// DrawDamage(flTime); - original
+	// return DrawPain(flTime); - original
+	return painResult;
+	// BSVR end
 }
 
 void CHudHealth::CalcDamageDirection(Vector vecFrom)
@@ -436,9 +469,14 @@ bool CHudHealth::DrawDamage(float flTime)
 	if (0 == m_bitsDamage)
 		return true;
 
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	r = giR;
 	g = giG;
 	b = giB;
+#endif
+	UnpackRGB(r, g, b, RGB_REDISH); // damage feedback flashes red
+	// BSVR end
 
 	a = (int)(fabs(sin(flTime * 2)) * 256.0);
 
@@ -515,7 +553,10 @@ void CHudHealth::UpdateTiles(float flTime, long bitsDamage)
 		{
 			// put this one at the bottom
 			pdmg->x = giDmgWidth / 8;
-			pdmg->y = ScreenHeight - giDmgHeight * 2;
+			// BSVR start
+			// pdmg->y = ScreenHeight - giDmgHeight * 2;
+			pdmg->y = ScreenHeight - giDmgHeight * 3; // a bit further up in VR
+			// BSVR end
 			pdmg->fExpire = flTime + DMG_IMAGE_LIFE;
 
 			// move everyone else up

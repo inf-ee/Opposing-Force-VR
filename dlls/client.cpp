@@ -55,6 +55,12 @@
 extern DLL_GLOBAL unsigned int g_ulModelIndexPlayer;
 extern DLL_GLOBAL bool g_fGameOver;
 extern DLL_GLOBAL int g_iSkillLevel;
+// BSVR start
+#include "vr/VRPhysicsHelper.h"
+// #include "VRNetworkManager.h"
+#include "vr/VRShared.h"
+// BSVR end
+
 DLL_GLOBAL unsigned int g_ulFrameCount;
 
 extern void CopyToBodyQue(entvars_t* pev);
@@ -67,6 +73,11 @@ void LinkUserMessages();
  */
 void set_suicide_frame(entvars_t* pev)
 {
+	// BSVR start
+	if (FNullEnt(pev))
+		return;
+	// BSVR end
+
 	if (!FStrEq(STRING(pev->model), "models/player.mdl"))
 		return; // allready gibbed
 
@@ -87,6 +98,25 @@ called when a player connects to a server
 */
 qboolean ClientConnect(edict_t* pEntity, const char* pszName, const char* pszAddress, char szRejectReason[128])
 {
+	// BSVR start
+	// Don't restore entities in game loaded from invalid savegame (see world.cpp RestoreGlobalState)
+	extern bool g_didRestoreSaveGameFail;
+	if (g_didRestoreSaveGameFail)
+		return 0;
+
+	if (!pEntity)
+		return 0;
+
+	if (!pEntity->pvPrivateData)
+		ClientPutInServer(pEntity);
+
+	if (FNullEnt(pEntity))
+		return 0;
+
+	if (!g_pGameRules)
+		return 1;
+	// BSVR end
+
 	return static_cast<qboolean>(g_pGameRules->ClientConnected(pEntity, pszName, pszAddress, szRejectReason));
 
 	// a client connecting during an intermission can cause problems
@@ -106,6 +136,11 @@ GLOBALS ASSUMED SET:  g_fGameOver
 */
 void ClientDisconnect(edict_t* pEntity)
 {
+	// BSVR start
+	if (FNullEnt(pEntity))
+		return;
+	// BSVR end
+
 	if (g_fGameOver)
 		return;
 
@@ -151,6 +186,12 @@ void ClientDisconnect(edict_t* pEntity)
 // called by ClientKill and DeadThink
 void respawn(entvars_t* pev, bool fCopyCorpse)
 {
+	// BSVR start
+	if (FNullEnt(pev))
+		return;
+	// BSVR end
+
+
 	if (0 != gpGlobals->coop || 0 != gpGlobals->deathmatch)
 	{
 		if (fCopyCorpse)
@@ -179,9 +220,18 @@ GLOBALS ASSUMED SET:  g_ulModelIndexPlayer
 */
 void ClientKill(edict_t* pEntity)
 {
+	// BSVR start
+	if (FNullEnt(pEntity))
+		return;
+	// BSVR end
+
 	entvars_t* pev = &pEntity->v;
 
 	CBasePlayer* pl = (CBasePlayer*)CBasePlayer::Instance(pev);
+	// BSVR start
+	if (!pl)
+		return;
+	// BSVR end
 
 	//Only check for teams in CTF gamemode
 	if ((pl->pev->flags & FL_SPECTATOR) != 0 || (g_pGameRules->IsCTF() && pl->m_iTeamNum == CTFTeam::None))
@@ -212,6 +262,18 @@ called each time a player is spawned
 */
 void ClientPutInServer(edict_t* pEntity)
 {
+	// BSVR start
+	// Not FNullEnt(pEntity): on a new game the player's edict doesn't have pContainingEntity set yet,
+	// FNullEnt treats that as null, and this is where it gets set.
+	if (pEntity != nullptr && !FNullEnt(OFFSET(pEntity)))
+	{
+		ALERT(at_console, "ClientPutInServer: Got a player that already spawned!\n");
+		g_engfuncs.pfnFreeEntPrivateData(pEntity);
+		pEntity->pvPrivateData = nullptr;
+		pEntity->v.pContainingEntity = pEntity;
+	}
+	// BSVR end
+
 	CBasePlayer* pPlayer;
 
 	entvars_t* pev = &pEntity->v;
@@ -528,6 +590,10 @@ void ClientCommand(edict_t* pEntity)
 	entvars_t* pev = &pEntity->v;
 
 	auto player = GetClassPtr<CBasePlayer>(reinterpret_cast<CBasePlayer*>(&pEntity->v));
+	// BSVR start
+	if (!player)
+		return;
+	// BSVR end
 
 	if (FStrEq(pcmd, "say"))
 	{
@@ -611,6 +677,101 @@ void ClientCommand(edict_t* pEntity)
 		if (player->IsObserver())
 			player->Observer_FindNextPlayer(atoi(CMD_ARGV(1)) != 0);
 	}
+	// BSVR start - added VR related commands
+	else if (FStrEq(pcmd, "vr_flashlight"))
+	{
+		if (0 != atoi(CMD_ARGV(1)))
+		{
+			Vector offset(atof(CMD_ARGV(2)), atof(CMD_ARGV(3)), atof(CMD_ARGV(4)));
+			Vector angles(atof(CMD_ARGV(5)), atof(CMD_ARGV(6)), atof(CMD_ARGV(7)));
+			player->SetFlashlightPose(offset, angles);
+		}
+		else
+		{
+			player->ClearFlashlightPose();
+		}
+	}
+	else if (FStrEq(pcmd, "vr_teleporter"))
+	{
+		if (0 != atoi(CMD_ARGV(1)))
+		{
+			Vector offset(atof(CMD_ARGV(2)), atof(CMD_ARGV(3)), atof(CMD_ARGV(4)));
+			Vector angles(atof(CMD_ARGV(5)), atof(CMD_ARGV(6)), atof(CMD_ARGV(7)));
+			player->SetTeleporterPose(offset, angles);
+		}
+		else
+		{
+			player->ClearTeleporterPose();
+		}
+	}
+	else if (FStrEq(pcmd, "vr_wpnanim")) // Client side weapon animations are now sent to the server - Max Makes Mods, 2019-04-13
+	{
+		int sequence = atoi(CMD_ARGV(1));
+		int body = atoi(CMD_ARGV(2));
+		player->PlayVRWeaponAnimation(sequence, body);
+	}
+	else if (FStrEq(pcmd, "vr_muzzleflash")) // Client side weapon animations are now sent to the server - Max Makes Mods, 2019-04-13
+	{
+		player->PlayVRWeaponMuzzleflash();
+	}
+	else if (FStrEq(pcmd, "vrupd_hmd")) // Client sends update for VR related data - Max Makes Mods, 2017-08-18
+	{
+		int size = CMD_ARGC();
+		if (size == 14)
+		{
+			int timestamp = atoi(CMD_ARGV(1));
+			Vector2D offset(atof(CMD_ARGV(2)), atof(CMD_ARGV(3)));
+			float offsetZ = atof(CMD_ARGV(4));
+			Vector forward(atof(CMD_ARGV(5)), atof(CMD_ARGV(6)), atof(CMD_ARGV(7)));
+			Vector2D yawOffsetDelta(atof(CMD_ARGV(8)), atof(CMD_ARGV(9)));
+			float prevYaw = atof(CMD_ARGV(10));
+			float currentYaw = atof(CMD_ARGV(11));
+			bool hasReceivedRestoreYawMsg = atoi(CMD_ARGV(12)) != 0;
+			bool hasReceivedSpawnYaw = atoi(CMD_ARGV(13)) != 0;
+			player->UpdateVRHeadset(timestamp, offset, offsetZ, forward, yawOffsetDelta, prevYaw, currentYaw, hasReceivedRestoreYawMsg, hasReceivedSpawnYaw);
+		}
+		else
+		{
+			char errormsg[1024] = {0};
+			snprintf(errormsg, sizeof(errormsg), "Invalid vr update (%i): %s %s!\n", size, pcmd, CMD_ARGS()); // BSVR: sprintf_s -> snprintf for Linux
+			ClientPrint(&pEntity->v, HUD_PRINTCONSOLE, errormsg);
+		}
+	}
+	else if (FStrEq(pcmd, "vrupdctrl")) // Client sends update for VR related data - Max Makes Mods, 2017-08-18
+	{
+		int size = CMD_ARGC();
+		if (size == 16)
+		{
+			int timestamp = atoi(CMD_ARGV(1));
+			bool isValid = atoi(CMD_ARGV(2)) != 0;
+			VRControllerID id = VRControllerID(atoi(CMD_ARGV(3)));
+			bool isMirrored = atoi(CMD_ARGV(4)) != 0;
+			Vector offset(atof(CMD_ARGV(5)), atof(CMD_ARGV(6)), atof(CMD_ARGV(7)));
+			Vector angles(atof(CMD_ARGV(8)), atof(CMD_ARGV(9)), atof(CMD_ARGV(10)));
+			Vector velocity(atof(CMD_ARGV(11)), atof(CMD_ARGV(12)), atof(CMD_ARGV(13)));
+			bool isDragging = atoi(CMD_ARGV(14)) != 0;
+			bool isFiring = atoi(CMD_ARGV(15)) != 0;
+			player->UpdateVRController(id, timestamp, isValid, isMirrored, offset, angles, velocity, isDragging, isFiring);
+		}
+		else
+		{
+			char errormsg[1024] = {0};
+			snprintf(errormsg, sizeof(errormsg), "Invalid vr update (%i): %s %s!\n", size, pcmd, CMD_ARGS()); // BSVR: sprintf_s -> snprintf for Linux
+			ClientPrint(&pEntity->v, HUD_PRINTCONSOLE, errormsg);
+		}
+	}
+	else if (FStrEq(pcmd, "vrtele"))
+	{
+		if (0 != atoi(CMD_ARGV(1)))
+		{
+			player->StartVRTele();
+		}
+		else
+		{
+			player->StopVRTele();
+		}
+	}
+	// BSVR end
 	else if (g_pGameRules->ClientCommand(player, pcmd))
 	{
 		// MenuSelect returns true only if the command is properly handled,  so don't print a warning
@@ -786,12 +947,27 @@ void ServerDeactivate()
 
 	// Peform any shutdown operations here...
 	//
+
+	// BSVR start
+	VRPhysicsHelper::DestroyInstance();
+	// BSVR end
 }
 
 void ServerActivate(edict_t* pEdictList, int edictCount, int clientMax)
 {
 	int i;
 	CBaseEntity* pClass;
+
+	// BSVR start
+	// Don't activate the server if we loaded from invalid savegame (see world.cpp RestoreGlobalState)
+	extern bool g_didRestoreSaveGameFail;
+	if (g_didRestoreSaveGameFail)
+		return;
+
+	// VRNetworkManager::InitNetwork();
+
+	VRPhysicsHelper::CreateInstance();
+	// BSVR end
 
 	// Every call to ServerActivate should be matched by a call to ServerDeactivate
 	g_serveractive = 1;
@@ -832,6 +1008,11 @@ Called every frame before physics are run
 */
 void PlayerPreThink(edict_t* pEntity)
 {
+	// BSVR start
+	if (!pEntity->pvPrivateData)
+		ClientPutInServer(pEntity);
+	// BSVR end
+
 	entvars_t* pev = &pEntity->v;
 	CBasePlayer* pPlayer = (CBasePlayer*)GET_PRIVATE(pEntity);
 
@@ -979,6 +1160,28 @@ static bool g_LastAllowBunnyHoppingState = false;
 //
 void StartFrame()
 {
+	// BSVR start
+	extern void VRClearCvarCache();
+	VRClearCvarCache();
+
+	// Don't think in game loaded from invalid savegame (see world.cpp RestoreGlobalState)
+	extern bool g_didRestoreSaveGameFail;
+	if (g_didRestoreSaveGameFail)
+	{
+		// We cannot shut down a server, but we can switch to crossfire
+		extern bool g_didRestoreSaveGameFail_MapChangedToSafety;
+		if (!g_didRestoreSaveGameFail_MapChangedToSafety)
+		{
+			CHANGE_LEVEL("crossfire", nullptr);
+			g_didRestoreSaveGameFail_MapChangedToSafety = true;
+		}
+		return;
+	}
+
+	VRPhysicsHelper::Instance().StartFrame();
+
+	// BSVR end
+
 	if (g_pGameRules)
 		g_pGameRules->Think();
 
@@ -1092,6 +1295,9 @@ void ClientPrecache()
 	PRECACHE_SOUND("debris/wood3.wav");
 
 	PRECACHE_SOUND("plats/train_use1.wav"); // use a train
+	// BSVR start
+	PRECACHE_SOUND("plats/train_use2.wav"); // use a train in VR
+	// BSVR end
 
 	PRECACHE_SOUND("buttons/spark5.wav"); // hit computer texture
 	PRECACHE_SOUND("buttons/spark6.wav");
@@ -1136,6 +1342,20 @@ void ClientPrecache()
 
 	if (giPrecacheGrunt)
 		UTIL_PrecacheOther("monster_human_grunt");
+
+	// BSVR start
+	PRECACHE_MODEL("sprites/black.spr");
+
+	// Clear global VR stuff here - Max Makes Mods, 2018-04-02
+	extern GlobalXenMounds gGlobalXenMounds;
+	extern std::unordered_map<EHandleT<CBaseEntity>, EHandleT<CBaseEntity>, EHandleT<CBaseEntity>::Hash, EHandleT<CBaseEntity>::Equal> g_vrRetinaScanners;
+	extern std::unordered_set<EHandleT<CBaseEntity>, EHandleT<CBaseEntity>::Hash, EHandleT<CBaseEntity>::Equal> g_vrRetinaScannerButtons;
+	extern bool g_vrNeedRecheckForSpecialEntities;
+	gGlobalXenMounds.Clear();
+	g_vrRetinaScanners.clear();
+	g_vrRetinaScannerButtons.clear();
+	g_vrNeedRecheckForSpecialEntities = true;
+	// BSVR end
 }
 
 /*
@@ -1150,7 +1370,10 @@ const char* GetGameDescription()
 	if (g_pGameRules) // this function may be called before the world has spawned, and the game rules initialized
 		return g_pGameRules->GetGameDescription();
 	else
-		return "Opposing Force";
+		// BSVR start
+		// return "Opposing Force"; - original
+		return "Half-Life: Opposing Force VR";
+	// BSVR end
 }
 
 /*
@@ -1259,6 +1482,13 @@ void SpectatorThink(edict_t* pEntity)
 // PAS and PVS routines for client messaging
 //
 
+// BSVR start
+namespace
+{
+unsigned char* m_pvsCache = nullptr;
+}
+// BSVR end
+
 /*
 ================
 SetupVisibility
@@ -1288,17 +1518,28 @@ void SetupVisibility(edict_t* pViewEntity, edict_t* pClient, unsigned char** pvs
 	{
 		*pvs = NULL; // the spectator proxy sees
 		*pas = NULL; // and hears everything
+		// BSVR start
+		m_pvsCache = nullptr;
+		// BSVR end
 		return;
 	}
 
 	org = pView->v.origin + pView->v.view_ofs;
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	if ((pView->v.flags & FL_DUCKING) != 0)
 	{
 		org = org + (VEC_HULL_MIN - VEC_DUCK_HULL_MIN);
 	}
+#endif
+	// BSVR end
 
 	*pvs = ENGINE_SET_PVS((float*)&org);
 	*pas = ENGINE_SET_PAS((float*)&org);
+
+	// BSVR start
+	m_pvsCache = *pvs;
+	// BSVR end
 }
 
 #include "entity_state.h"
@@ -1327,6 +1568,21 @@ int AddToFullPack(struct entity_state_s* state, int e, edict_t* ent, edict_t* ho
 		return 0;
 	}
 
+	// BSVR start
+	// If pSet is nullptr, then the test will always succeed and the entity will be added to the update
+	bool isInPVS = ENGINE_CHECK_VISIBILITY(ent, pSet);
+
+	// Remember if entity is in PVS
+	if (m_pvsCache == pSet)
+	{
+		EHandleT<CBaseEntity> hEnt = CBaseEntity::SafeInstance<CBaseEntity>(ent);
+		if (hEnt)
+		{
+			hEnt->m_isInPVS = isInPVS;
+		}
+	}
+	// BSVR end
+
 	int i;
 
 	auto entity = reinterpret_cast<CBaseEntity*>(GET_PRIVATE(ent));
@@ -1350,7 +1606,10 @@ int AddToFullPack(struct entity_state_s* state, int e, edict_t* ent, edict_t* ho
 	// If pSet is NULL, then the test will always succeed and the entity will be added to the update
 	if (ent != host)
 	{
-		if (!ENGINE_CHECK_VISIBILITY((const struct edict_s*)ent, pSet))
+		// BSVR start
+		// if (!ENGINE_CHECK_VISIBILITY((const struct edict_s*)ent, pSet))
+		if (!isInPVS)
+		// BSVR end
 		{
 			return 0;
 		}
@@ -1531,6 +1790,7 @@ int AddToFullPack(struct entity_state_s* state, int e, edict_t* ent, edict_t* ho
 	return 1;
 }
 
+
 /*
 ===================
 CreateBaseline
@@ -1555,18 +1815,28 @@ void CreateBaseline(int player, int eindex, struct entity_state_s* baseline, str
 
 	if (0 != player)
 	{
-		baseline->mins = *player_mins;
-		baseline->maxs = *player_maxs;
+		// BSVR start
+		// baseline->mins = *player_mins; - original
+		// baseline->maxs = *player_maxs; - original
+		baseline->mins = entity->v.mins;
+		baseline->maxs = entity->v.maxs;
+		// BSVR end
 
 		baseline->colormap = eindex;
 		baseline->modelindex = playermodelindex;
 		baseline->friction = 1.0;
-		baseline->movetype = MOVETYPE_WALK;
+		// BSVR start
+		// baseline->movetype = MOVETYPE_WALK; - original
+		baseline->movetype = MOVETYPE_NOCLIP;
+		// BSVR end
 
 		baseline->scale = entity->v.scale;
 		baseline->solid = SOLID_SLIDEBOX;
 		baseline->framerate = 1.0;
-		baseline->gravity = 1.0;
+		// BSVR start
+		// baseline->gravity = 1.0; - original
+		baseline->gravity = 0.0;
+		// BSVR end
 	}
 	else
 	{
@@ -1841,6 +2111,11 @@ int GetWeaponData(struct edict_s* player, struct weapon_data_s* info)
 	memset(info, 0, MAX_WEAPONS * sizeof(weapon_data_t));
 
 #if defined(CLIENT_WEAPONS)
+	// BSVR start
+	if (FNullEnt(player))
+		return 1;
+	// BSVR end
+
 	int i;
 	weapon_data_t* item;
 	entvars_t* pev = &player->v;
@@ -1938,9 +2213,21 @@ void UpdateClientData(const edict_t* ent, int sendweapons, struct clientdata_s* 
 	cd->weapons = pev->weapons;
 
 	// Vectors
-	cd->origin = pev->origin;
+	// BSVR start
+	if (pl != nullptr)
+	{
+		cd->origin = pl->GetClientOrigin();
+		cd->view_ofs = pl->GetClientViewOfs();
+	}
+	else
+	{
+		cd->origin = ent->v.origin;
+		cd->view_ofs = ent->v.view_ofs;
+	}
+	// cd->origin = pev->origin;
+	// cd->view_ofs = pev->view_ofs;
+	// BSVR end
 	cd->velocity = pev->velocity;
-	cd->view_ofs = pev->view_ofs;
 	cd->punchangle = pev->punchangle;
 
 	cd->bInDuck = pev->bInDuck;
@@ -2030,6 +2317,11 @@ This is the time to examine the usercmd for anything extra.  This call happens e
 */
 void CmdStart(const edict_t* player, const struct usercmd_s* cmd, unsigned int random_seed)
 {
+	// BSVR start
+	if (FNullEnt(player))
+		return;
+	// BSVR end
+
 	entvars_t* pev = (entvars_t*)&player->v;
 	CBasePlayer* pl = dynamic_cast<CBasePlayer*>(CBasePlayer::Instance(pev));
 
@@ -2053,6 +2345,11 @@ Each cmdstart is exactly matched with a cmd end, clean up any group trace flags,
 */
 void CmdEnd(const edict_t* player)
 {
+	// BSVR start
+	if (FNullEnt(player))
+		return;
+	// BSVR end
+
 	entvars_t* pev = (entvars_t*)&player->v;
 	CBasePlayer* pl = dynamic_cast<CBasePlayer*>(CBasePlayer::Instance(pev));
 
@@ -2093,6 +2390,7 @@ GetHullBounds
   Engine calls this to enumerate player collision hulls, for prediction.  Return 0 if the hullnumber doesn't exist.
 ================================
 */
+
 int GetHullBounds(int hullnumber, float* mins, float* maxs)
 {
 	return static_cast<int>(PM_GetHullBounds(hullnumber, mins, maxs));

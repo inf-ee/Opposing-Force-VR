@@ -50,7 +50,10 @@ public:
 	void Killed(entvars_t* pevAttacker, int iGib) override;
 	void EXPORT HuntThink();
 	void Smoke();
-	int BloodColor() override;
+	// BSVR start - BloodColor() is not virtual in VR (see CBaseEntity)
+	// int BloodColor() override; - original
+	int BloodColor();
+	// BSVR end
 
 	static float m_flNextBounceSoundTime;
 

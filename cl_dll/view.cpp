@@ -20,6 +20,10 @@
 #include "hltv.h"
 #include "Exports.h"
 
+// BSVR start
+#include "vr/VRRenderer.h"
+// BSVR end
+
 int CL_IsThirdPerson();
 void CL_CameraOffset(float* ofs);
 
@@ -440,13 +444,21 @@ void V_CalcIntermissionRefdef(struct ref_params_s* pparams)
 	VectorCopy(pparams->simorg, pparams->vieworg);
 	VectorCopy(pparams->cl_viewangles, pparams->viewangles);
 
-	view->model = NULL;
+	// BSVR start
+	// view->model = NULL; - original
+	if (view != nullptr)
+	{
+		view->model = nullptr;
+	}
+	// BSVR end
 
 	// allways idle in intermission
 	old = v_idlescale;
 	v_idlescale = 1;
 
-	V_AddIdle(pparams);
+	// BSVR start - upstream removed
+	// V_AddIdle(pparams);
+	// BSVR end
 
 	if (0 != gEngfuncs.IsSpectateOnly())
 	{
@@ -485,7 +497,10 @@ V_CalcRefdef
 */
 void V_CalcNormalRefdef(struct ref_params_s* pparams)
 {
-	cl_entity_t *ent, *view;
+	// BSVR start - view is only used in the disabled view model code
+	// cl_entity_t *ent, *view; - original
+	cl_entity_t* ent;
+	// BSVR end
 	int i;
 	Vector angles;
 	float bob, waterOffset;
@@ -497,7 +512,9 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 	Vector camAngles, camForward, camRight, camUp;
 	cl_entity_t* pwater;
 
-	V_DriftPitch(pparams);
+	// BSVR start - upstream removed (view angles come from the headset)
+	// V_DriftPitch(pparams);
+	// BSVR end
 
 	if (0 != gEngfuncs.IsSpectateOnly())
 	{
@@ -509,8 +526,10 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 		ent = gEngfuncs.GetLocalPlayer();
 	}
 
-	// view is the weapon model (only visible from inside body )
-	view = gEngfuncs.GetViewModel();
+	// BSVR start - upstream removed (view model is positioned by VRHelper::UpdateViewEnt)
+	// // view is the weapon model (only visible from inside body )
+	// view = gEngfuncs.GetViewModel();
+	// BSVR end
 
 	// transform the view offset by the model's matrix to get the offset from
 	// model origin for the view
@@ -531,9 +550,16 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 	// FIXME, we send origin at 1/128 now, change this?
 	// the server protocol only specifies to 1/16 pixel, so add 1/32 in each axis
 
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	pparams->vieworg[0] += 1.0 / 32;
 	pparams->vieworg[1] += 1.0 / 32;
 	pparams->vieworg[2] += 1.0 / 32;
+#endif
+	pparams->vieworg[0] += 1.f / 256.f; //1.0/32;
+	pparams->vieworg[1] += 1.f / 256.f; //1.0/32;
+	pparams->vieworg[2] += 1.f / 256.f; //1.0/32;
+	// BSVR end
 
 	// Check for problems around water, move the viewer artificially if necessary
 	// -- this prevents drawing errors in GL due to waves
@@ -595,9 +621,11 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 
 	pparams->vieworg[2] += waterOffset;
 
-	V_CalcViewRoll(pparams);
+	// BSVR start - upstream removed
+	// V_CalcViewRoll(pparams);
 
-	V_AddIdle(pparams);
+	// V_AddIdle(pparams);
+	// BSVR end
 
 	// offsets
 	VectorCopy(pparams->cl_viewangles, angles);
@@ -633,6 +661,8 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 		}
 	}
 
+	// BSVR start - upstream removed (view model is positioned by VRHelper::UpdateViewEnt)
+#ifdef VR_SDK_ORIGINAL
 	// Give gun our viewangles
 	VectorCopy(pparams->cl_viewangles, view->angles);
 
@@ -685,6 +715,8 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 	{
 		view->origin[2] += 0.5;
 	}
+#endif
+	// BSVR end
 
 	// Add in the punchangle, if any
 	VectorAdd(pparams->viewangles, pparams->punchangle, pparams->viewangles);
@@ -711,7 +743,9 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 		if (pparams->simorg[2] - oldz > 18)
 			oldz = pparams->simorg[2] - 18;
 		pparams->vieworg[2] += oldz - pparams->simorg[2];
-		view->origin[2] += oldz - pparams->simorg[2];
+		// BSVR start - upstream removed
+		// 	view->origin[2] += oldz - pparams->simorg[2];
+		// BSVR end
 	}
 	else
 	{
@@ -780,7 +814,9 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 
 					VectorAdd(pparams->simorg, delta, pparams->simorg);
 					VectorAdd(pparams->vieworg, delta, pparams->vieworg);
-					VectorAdd(view->origin, delta, view->origin);
+					// BSVR start - upstream removed
+					// VectorAdd(view->origin, delta, view->origin);
+					// BSVR end
 				}
 			}
 		}
@@ -791,6 +827,8 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 	v_client_aimangles = pparams->cl_viewangles;
 	v_lastAngles = pparams->viewangles;
 	//	v_cl_angles = pparams->cl_viewangles;	// keep old user mouse angles !
+	// BSVR start - upstream removed
+#ifdef VR_SDK_ORIGINAL
 	if (0 != CL_IsThirdPerson())
 	{
 		VectorCopy(camAngles, pparams->viewangles);
@@ -815,6 +853,8 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 		ent->prevstate.angles[0] = pitch;
 		ent->latched.prevangles[0] = pitch;
 	}
+#endif
+	// BSVR end
 
 	// override all previous settings if the viewent isn't the client
 	if (pparams->viewentity > pparams->maxclients)
@@ -835,10 +875,14 @@ void V_CalcNormalRefdef(struct ref_params_s* pparams)
 	// previously done in V_CalcGunAngle but that happens
 	// before a bunch of other stuff happens, which nukes
 	// a bunch of the viewbob fx.
+	// BSVR start - upstream removed (view model is positioned by VRHelper::UpdateViewEnt)
+#ifdef VR_SDK_ORIGINAL
 	VectorCopy(view->origin, view->curstate.origin);
 	VectorCopy(view->origin, view->latched.prevorigin);
 	VectorCopy(view->angles, view->curstate.angles);
 	VectorCopy(view->angles, view->latched.prevangles);
+#endif
+	// BSVR end
 
 	lasttime = pparams->time;
 
@@ -1317,6 +1361,8 @@ void V_GetInEyePos(int target, float* origin, float* angles)
 
 	angles[PITCH] *= -3.0f; // see CL_ProcessEntityUpdate()
 
+	// BSVR start - original commented out
+#ifdef VR_SDK_ORIGINAL
 	if (ent->curstate.solid == SOLID_NOT)
 	{
 		angles[ROLL] = 80; // dead view angle
@@ -1330,6 +1376,10 @@ void V_GetInEyePos(int target, float* origin, float* angles)
 		// exacty eye position can't be caluculated since it depends on
 		// client values like cl_bobcycle, this offset matches the default values
 		VectorAdd(origin, VEC_VIEW, origin);
+#endif
+	origin[2] += 28; // DEFAULT_VIEWHEIGHT
+
+	// BSVR end
 }
 
 void V_GetMapFreePosition(float* cl_angles, float* origin, float* angles)
@@ -1435,10 +1485,20 @@ int V_FindViewModelByWeaponModel(int weaponindex)
 			i++;
 		}
 
+		// BSVR start - no weapon model match shows the hand model, see the return below
+#ifdef VR_SDK_ORIGINAL
 		return 0;
 	}
 	else
 		return 0;
+#else
+	}
+#endif
+	// BSVR end
+
+	// BSVR start
+	return gEngfuncs.pEventAPI->EV_FindModelIndex("models/v_hand.mdl");
+	// BSVR end
 }
 
 
@@ -1630,6 +1690,14 @@ void DLLEXPORT V_CalcRefdef(struct ref_params_s* pparams)
 {
 	//	RecClCalcRefdef(pparams);
 
+	// BSVR start
+	if (pparams->nextView != 0)
+	{
+		gVRRenderer.CalcRefdef(pparams);
+		return;
+	}
+	// BSVR end
+
 	// intermission / finale rendering
 	if (0 != pparams->intermission)
 	{
@@ -1643,6 +1711,10 @@ void DLLEXPORT V_CalcRefdef(struct ref_params_s* pparams)
 	{
 		V_CalcNormalRefdef(pparams);
 	}
+
+	// BSVR start
+	gVRRenderer.CalcRefdef(pparams);
+	// BSVR end
 
 	/*
 // Example of how to overlay the whole screen with red at 50 % alpha
@@ -1699,7 +1771,9 @@ V_Init
 */
 void V_Init()
 {
-	gEngfuncs.pfnAddCommand("centerview", V_StartPitchDrift);
+	// BSVR start - upstream removed
+	// gEngfuncs.pfnAddCommand("centerview", V_StartPitchDrift);
+	// BSVR end
 
 	scr_ofsx = gEngfuncs.pfnRegisterVariable("scr_ofsx", "0", 0);
 	scr_ofsy = gEngfuncs.pfnRegisterVariable("scr_ofsy", "0", 0);

@@ -1494,12 +1494,16 @@ void CGibShooter::ShootThink()
 
 		float thinkTime = pGib->pev->nextthink - gpGlobals->time;
 
+		// BSVR start
+#ifdef VR_SDK_ORIGINAL
 		pGib->m_lifeTime = (m_flGibLife * RANDOM_FLOAT(0.95, 1.05)); // +/- 5%
 		if (pGib->m_lifeTime < thinkTime)
 		{
 			pGib->pev->nextthink = gpGlobals->time + pGib->m_lifeTime;
 			pGib->m_lifeTime = 0;
 		}
+#endif
+		// BSVR end
 	}
 
 	if (--m_iGibs <= 0)
@@ -1597,7 +1601,14 @@ CGib* CEnvShooter::CreateGib()
 	pGib->pev->renderamt = pev->renderamt;
 	pGib->pev->rendercolor = pev->rendercolor;
 	pGib->pev->renderfx = pev->renderfx;
-	pGib->pev->scale = pev->scale;
+	// BSVR start
+	// only scale sprites
+	// pGib->pev->scale = pev->scale; - original
+	if (std::string_view(STRING(pev->model)).find(".mdl") == std::string::npos)
+	{
+		pGib->pev->scale = pev->scale;
+	}
+	// BSVR end
 	pGib->pev->skin = pev->skin;
 
 	return pGib;
@@ -2156,6 +2167,10 @@ void CEnvBeverage::Precache()
 {
 	PRECACHE_MODEL("models/can.mdl");
 	PRECACHE_SOUND("weapons/g_bounce3.wav");
+	// BSVR start
+	PRECACHE_SOUND("gonarch/gon_sack2.wav"); // drinking sound for VR soda cans (CItemSoda::Drink)
+
+	// BSVR end
 }
 
 LINK_ENTITY_TO_CLASS(env_beverage, CEnvBeverage);
@@ -2167,6 +2182,10 @@ void CEnvBeverage::Use(CBaseEntity* pActivator, CBaseEntity* pCaller, USE_TYPE u
 		// no more cans while one is waiting in the dispenser, or if I'm out of cans.
 		return;
 	}
+
+	// BSVR start
+	EMIT_SOUND(ENT(pev), CHAN_WEAPON, "weapons/g_bounce3.wav", 1, ATTN_NORM);
+	// BSVR end
 
 	CBaseEntity* pCan = CBaseEntity::Create("item_sodacan", pev->origin, pev->angles, edict());
 
@@ -2198,39 +2217,139 @@ void CEnvBeverage::Spawn()
 	{
 		pev->health = 10;
 	}
+
+	// BSVR start
+	// give soda machines a bit more soda cans for the fun ;)
+	pev->health *= 5;
+	// BSVR end
 }
 
 //=========================================================
 // Soda can
 //=========================================================
-class CItemSoda : public CBaseEntity
+// BSVR start
+// class CItemSoda : public CBaseEntity - original
+class CItemSoda : public CGib
+// BSVR end
 {
 public:
 	void Spawn() override;
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	void Precache() override;
 	void EXPORT CanThink();
 	void EXPORT CanTouch(CBaseEntity* pOther);
+#endif
+	virtual void HandleDragUpdate(const Vector& origin, const Vector& velocity, const Vector& angles) override;
+	virtual bool IsDraggable() override { return (pev->effects & EF_NODRAW) == 0 && CGib::IsDraggable(); }
+	virtual void HandleDragStart() override;
+	virtual void HandleDragStop() override;
+	// BSVR end
+
+private:
+	void Drink(CBaseEntity* pDrinker);
 };
 
+// BSVR start
+#ifdef VR_SDK_ORIGINAL
 void CItemSoda::Precache()
 {
 }
+#endif
+// BSVR end
 
 LINK_ENTITY_TO_CLASS(item_sodacan, CItemSoda);
 
 void CItemSoda::Spawn()
 {
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	Precache();
 	pev->solid = SOLID_NOT;
 	pev->movetype = MOVETYPE_TOSS;
 
 	SET_MODEL(ENT(pev), "models/can.mdl");
+#endif
+
+	// cans are frickin huge in VR!
+	pev->scale = 0.5f;
+
+	CGib::Spawn("models/can.mdl");
+
+	SET_MODEL(ENT(pev), STRING(pev->model));
+	// BSVR end
 	UTIL_SetSize(pev, Vector(0, 0, 0), Vector(0, 0, 0));
 
-	SetThink(&CItemSoda::CanThink);
-	pev->nextthink = gpGlobals->time + 0.5;
+	// BSVR start
+	pev->classname = MAKE_STRING("item_sodacan");
+
+	//m_lifeTime = -1;	// live forever
+	m_material = matMetal;
+
+	// cans don't bleed
+	m_bloodColor = DONT_BLEED;
+	m_cBloodDecals = 0;
+	// SetThink(&CItemSoda::CanThink);
+	// pev->nextthink = gpGlobals->time + 0.5;
 }
 
+void CItemSoda::HandleDragStart()
+{
+	// tell the machine the the can was taken
+	if (!FNullEnt(pev->owner))
+	{
+		pev->owner->v.frags = 0;
+		pev->owner = nullptr;
+	}
+
+	CGib::HandleDragStart();
+}
+
+void CItemSoda::HandleDragStop()
+{
+	CGib::HandleDragStop();
+}
+
+void CItemSoda::HandleDragUpdate(const Vector& origin, const Vector& velocity, const Vector& angles)
+{
+	CGib::HandleDragUpdate(origin, velocity, angles);
+
+	// check if player moved the can close enough to face for drinking
+	EHandleT<CBaseEntity> hPlayer = m_vrDragger;
+	if (hPlayer && hPlayer->IsPlayer())
+	{
+		float distance2D = (hPlayer->EyePosition() - pev->origin).Length2D();
+		float distanceZ = fabs(hPlayer->EyePosition().z - pev->origin.z);
+		if (distanceZ < 8.f && distance2D < 16.f + (std::max)(0.f, CVAR_GET_FLOAT("vr_view_dist_to_walls")))
+		{
+			Drink(hPlayer);
+		}
+	}
+}
+
+void CItemSoda::Drink(CBaseEntity* pDrinker)
+{
+	// closest audio file to drinking sound i could find xD
+	EMIT_SOUND_DYN(ENT(pev), CHAN_WEAPON, "gonarch/gon_sack2.wav", 1, ATTN_NORM, 0, PITCH_HIGH);
+
+	pDrinker->TakeHealth(1, DMG_GENERIC); // a bit of health.
+
+	pev->solid = SOLID_NOT;
+	pev->movetype = MOVETYPE_NONE;
+	pev->effects = EF_NODRAW;
+	SetTouch(nullptr);
+	SetThink(&CItemSoda::SUB_Remove);
+	pev->nextthink = gpGlobals->time;
+
+
+	// if (pDrinker && pDrinker->IsNetClient())
+	// {
+	// 	UTIL_VRGiveAchievement(pDrinker, VRAchievement::GEN_REFRESHING);
+	// }
+}
+
+// commented out originals
+#ifdef VR_SDK_ORIGINAL
 void CItemSoda::CanThink()
 {
 	EMIT_SOUND(ENT(pev), CHAN_WEAPON, "weapons/g_bounce3.wav", 1, ATTN_NORM);
@@ -2265,3 +2384,5 @@ void CItemSoda::CanTouch(CBaseEntity* pOther)
 	SetThink(&CItemSoda::SUB_Remove);
 	pev->nextthink = gpGlobals->time;
 }
+#endif
+// BSVR end

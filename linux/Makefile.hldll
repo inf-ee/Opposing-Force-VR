@@ -17,14 +17,18 @@ COMMON_OBJ_DIR=$(HLDLL_OBJ_DIR)/common
 CTF_OBJ_DIR=$(HLDLL_OBJ_DIR)/ctf
 ROPE_OBJ_DIR=$(HLDLL_OBJ_DIR)/rope
 WEAPONS_OBJ_DIR=$(HLDLL_OBJ_DIR)/weapons
+VR_OBJ_DIR=$(HLDLL_OBJ_DIR)/vr
 
 CFLAGS=$(BASE_CFLAGS)  $(ARCH_CFLAGS)
 
-INCLUDEDIRS=-I$(HLDLL_SRC_DIR) -I$(ENGINE_SRC_DIR) -I$(COMMON_SRC_DIR) -I$(PM_SRC_DIR) -I$(GAME_SHARED_SRC_DIR) -I$(PUBLIC_SRC_DIR)
+INCLUDEDIRS=-I$(HLDLL_SRC_DIR) -I$(ENGINE_SRC_DIR) -I$(COMMON_SRC_DIR) -I$(PM_SRC_DIR) -I$(GAME_SHARED_SRC_DIR) -I$(PUBLIC_SRC_DIR) -I$(SOURCE_DIR)/external -I$(SOURCE_DIR)/external/reactphysics3d/include
+
+RP3D_LIB=$(SOURCE_DIR)/external/reactphysics3d/lib/Linux/libreactphysics3d.a
 
 LDFLAGS= $(CPP_LIB)
 
 DO_CC=$(CPLUS) $(INCLUDEDIRS) $(CFLAGS) -o $@ -c $<
+DO_CC_EXCEPTIONS=$(CPLUS) $(INCLUDEDIRS) $(filter-out -fno-exceptions,$(CFLAGS)) -fexceptions -o $@ -c $<
 
 #####################################################################
 
@@ -210,6 +214,20 @@ PUBLIC_OBJS = \
 COMMON_OBJS = \
 	$(COMMON_OBJ_DIR)/mathlib.o
 
+VR_OBJS = \
+	$(HLDLL_OBJ_DIR)/external/hlmv/hlmv_mathlib.o \
+	$(VR_OBJ_DIR)/VRCommons.o \
+	$(VR_OBJ_DIR)/VRController.o \
+	$(VR_OBJ_DIR)/VRControllerInteractionManager.o \
+	$(VR_OBJ_DIR)/VRControllerModel.o \
+	$(VR_OBJ_DIR)/VRControllerTeleporter.o \
+	$(VR_OBJ_DIR)/VRCrushEntityHandler.o \
+	$(VR_OBJ_DIR)/VRGroundEntityHandler.o \
+	$(VR_OBJ_DIR)/VRModelHelper.o \
+	$(VR_OBJ_DIR)/VRMovementHandler.o \
+	$(VR_OBJ_DIR)/VRPhysicsHelper.o \
+	$(VR_OBJ_DIR)/VRRotatableEnt.o
+
 all: dirs hl.$(SHLIBEXT)
 
 dirs:
@@ -222,9 +240,10 @@ dirs:
 	-mkdir -p $(CTF_OBJ_DIR)
 	-mkdir -p $(ROPE_OBJ_DIR)
 	-mkdir -p $(WEAPONS_OBJ_DIR)
+	-mkdir -p $(VR_OBJ_DIR)
 
-hl.$(SHLIBEXT): $(HLDLL_OBJS) $(PM_OBJS) $(GAME_SHARED_OBJS) $(PUBLIC_OBJS) $(COMMON_OBJS)
-	$(CPLUS) $(LDFLAGS) $(SHLIBLDFLAGS) -o $(BUILD_DIR)/$@ $(HLDLL_OBJS) $(PM_OBJS) $(GAME_SHARED_OBJS) $(PUBLIC_OBJS) $(COMMON_OBJS) $(CPP_LIB)
+hl.$(SHLIBEXT): $(HLDLL_OBJS) $(PM_OBJS) $(GAME_SHARED_OBJS) $(PUBLIC_OBJS) $(COMMON_OBJS) $(VR_OBJS) $(RP3D_LIB)
+	$(CPLUS) $(LDFLAGS) $(SHLIBLDFLAGS) -o $(BUILD_DIR)/$@ $(HLDLL_OBJS) $(PM_OBJS) $(GAME_SHARED_OBJS) $(PUBLIC_OBJS) $(COMMON_OBJS) $(VR_OBJS) $(RP3D_LIB) $(CPP_LIB)
 	./gendbg.sh $(BUILD_DIR)/hl.$(SHLIBEXT)
 
 $(HLDLL_OBJ_DIR)/%.o : $(HLDLL_SRC_DIR)/%.cpp
@@ -251,9 +270,17 @@ $(ROPE_OBJ_DIR)/%.o : $(ROPE_SRC_DIR)/%.cpp
 $(WEAPONS_OBJ_DIR)/%.o : $(HLWEAPONS_SRC_DIR)/%.cpp
 	$(DO_CC)
 	
+$(VR_OBJ_DIR)/%.o : $(HLDLL_SRC_DIR)/vr/%.cpp
+	$(DO_CC_EXCEPTIONS)
+
+# Third-party code the VR code uses
+$(HLDLL_OBJ_DIR)/external/%.o : $(SOURCE_DIR)/external/%.cpp
+	mkdir -p $(dir $@) && $(DO_CC_EXCEPTIONS)
+
 clean:
 	-rm -rf $(COMMON_OBJ_DIR)
 	-rm -rf $(GAME_SHARED_OBJ_DIR)
 	-rm -rf $(PM_OBJ_DIR)
+	-rm -rf $(VR_OBJ_DIR)
 	-rm -rf $(HLDLL_OBJ_DIR)
 	-rm -f hl_$(ARCH).$(SHLIBEXT)

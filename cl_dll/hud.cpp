@@ -30,6 +30,10 @@
 #include "demo_api.h"
 #include "vgui_ScorePanel.h"
 
+// BSVR start
+#include "vr/VRRenderer.h"
+// BSVR end
+
 hud_player_info_t g_PlayerInfoList[MAX_PLAYERS_HUD + 1];	// player info from the engine
 extra_player_info_t g_PlayerExtraInfo[MAX_PLAYERS_HUD + 1]; // additional player info sent directly to the client dll
 
@@ -223,6 +227,99 @@ int __MsgFunc_VGUIMenu(const char* pszName, int iSize, void* pbuf)
 	return 0;
 }
 
+// BSVR start
+int __MsgFunc_VRRstrYaw(const char* pszName, int iSize, void* pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	// a bit hacky, but oh well
+	extern float g_vrRestoreYaw_PrevYaw;
+	extern float g_vrRestoreYaw_CurrentYaw;
+	extern bool g_vrRestoreYaw_HasData;
+	g_vrRestoreYaw_PrevYaw = READ_ANGLE();
+	g_vrRestoreYaw_CurrentYaw = READ_ANGLE();
+	g_vrRestoreYaw_HasData = true;
+	return 0;
+}
+
+int __MsgFunc_VRSpawnYaw(const char* pszName, int iSize, void* pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	// a bit hacky, but oh well
+	extern float g_vrSpawnYaw;
+	extern bool g_vrSpawnYaw_HasData;
+	g_vrSpawnYaw = READ_ANGLE();
+	g_vrSpawnYaw_HasData = true;
+	return 0;
+}
+
+int __MsgFunc_VRWlkWl(const char* pszName, int iSize, void* pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	extern double g_vrWalkedIntoWall;
+	g_vrWalkedIntoWall = gVRRenderer.m_clientTime;
+	return 0;
+}
+
+int __MsgFunc_VRLvlChng(const char* pszName, int iSize, void* pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	extern double gVR_LastLevelChangeTime;
+	gVR_LastLevelChangeTime = gVRRenderer.m_clientTime;
+	return 0;
+}
+
+int __MsgFunc_VRAchvmnt(const char* pszName, int iSize, void* pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	int achievement = READ_LONG();
+	// VRSteamworksManager::GiveAchievement((VRAchievement)achievement);
+	return 0;
+}
+
+// Sends index of current grund entity
+int __MsgFunc_GroundEnt(const char* pszName, int iSize, void* pbuf)
+{
+	return static_cast<int>(gHUD.MsgFunc_GroundEnt(pszName, iSize, pbuf));
+}
+
+int __MsgFunc_VRCtrlEnt(const char* pszName, int iSize, void* pbuf)
+{
+	return static_cast<int>(gHUD.MsgFunc_VRCtrlEnt(pszName, iSize, pbuf));
+}
+
+int __MsgFunc_TrainCtrl(const char* pszName, int iSize, void* pbuf)
+{
+	return static_cast<int>(gHUD.MsgFunc_TrainCtrl(pszName, iSize, pbuf));
+}
+
+int __MsgFunc_VRScrnShke(const char* pszName, int iSize, void* pbuf)
+{
+	return static_cast<int>(gHUD.MsgFunc_VRScrnShke(pszName, iSize, pbuf));
+}
+
+int __MsgFunc_GrbdLddr(const char* pszName, int iSize, void* pbuf)
+{
+	return static_cast<int>(gHUD.MsgFunc_GrbdLddr(pszName, iSize, pbuf));
+}
+
+int __MsgFunc_PullLdg(const char* pszName, int iSize, void* pbuf)
+{
+	return static_cast<int>(gHUD.MsgFunc_PullLdg(pszName, iSize, pbuf));
+}
+
+int __MsgFunc_VRUpdEgon(const char* pszName, int iSize, void* pbuf)
+{
+	BEGIN_READ(pbuf, iSize);
+	Vector beamStartPos{READ_FLOAT(), READ_FLOAT(), READ_FLOAT()};
+	Vector beamEndPos{READ_FLOAT(), READ_FLOAT(), READ_FLOAT()};
+
+	extern void EV_UpdateEgon(const Vector& beamStartPos, const Vector& beamEndPos);
+	EV_UpdateEgon(beamStartPos, beamEndPos);
+
+	return 0;
+}
+// BSVR end
+
 int __MsgFunc_MOTD(const char* pszName, int iSize, void* pbuf)
 {
 	if (gViewPort)
@@ -377,6 +474,22 @@ void CHud::Init()
 	// VGUI Menus
 	HOOK_MESSAGE(VGUIMenu);
 
+	// BSVR start
+	// Messages for VR
+	HOOK_MESSAGE(VRRstrYaw);
+	HOOK_MESSAGE(GroundEnt);
+	HOOK_MESSAGE(VRCtrlEnt);
+	HOOK_MESSAGE(VRSpawnYaw);
+	HOOK_MESSAGE(TrainCtrl);
+	HOOK_MESSAGE(VRScrnShke);
+	HOOK_MESSAGE(GrbdLddr);
+	HOOK_MESSAGE(PullLdg);
+	HOOK_MESSAGE(VRUpdEgon);
+	HOOK_MESSAGE(VRWlkWl);
+	HOOK_MESSAGE(VRLvlChng);
+	HOOK_MESSAGE(VRAchvmnt);
+	// BSVR end
+
 	CVAR_CREATE("hud_classautokill", "1", FCVAR_ARCHIVE | FCVAR_USERINFO); // controls whether or not to suicide immediately on TF class switch
 	CVAR_CREATE("hud_takesshots", "0", FCVAR_ARCHIVE);					   // controls whether or not to automatically take screenshots at the end of a round
 
@@ -387,8 +500,12 @@ void CHud::Init()
 
 	CVAR_CREATE("zoom_sensitivity_ratio", "1.2", FCVAR_ARCHIVE);
 	CVAR_CREATE("cl_autowepswitch", "1", FCVAR_ARCHIVE | FCVAR_USERINFO);
-	default_fov = CVAR_CREATE("default_fov", "90", FCVAR_ARCHIVE);
-	m_pCvarStealMouse = CVAR_CREATE("hud_capturemouse", "1", FCVAR_ARCHIVE);
+	// BSVR start
+	// default_fov = CVAR_CREATE("default_fov", "90", FCVAR_ARCHIVE); - original
+	// m_pCvarStealMouse = CVAR_CREATE("hud_capturemouse", "1", FCVAR_ARCHIVE); - original
+	default_fov = CVAR_CREATE("default_fov", "180", FCVAR_ARCHIVE);
+	m_pCvarStealMouse = CVAR_CREATE("hud_capturemouse", "0", FCVAR_ARCHIVE);
+	// BSVR end
 	m_pCvarDraw = CVAR_CREATE("hud_draw", "1", FCVAR_ARCHIVE);
 	cl_lw = gEngfuncs.pfnGetCvarPointer("cl_lw");
 	cl_rollangle = CVAR_CREATE("cl_rollangle", "2.0", FCVAR_ARCHIVE);
@@ -498,6 +615,11 @@ void CHud::VidInit()
 	else
 		m_iRes = 640;
 
+	// BSVR start
+	// The VR HUD and weapon wheel draw only the 640 sheets (textures/hud/640*.png), whatever the window size
+	m_iRes = 640;
+	// BSVR end
+
 	// Only load this once
 	if (!m_pSpriteList)
 	{
@@ -585,6 +707,10 @@ void CHud::VidInit()
 	m_FlagIcons.VidInit();
 	m_PlayerBrowse.VidInit();
 	GetClientVoiceMgr()->VidInit();
+
+	// BSVR start
+	gVRRenderer.VidInit();
+	// BSVR end
 }
 
 bool CHud::MsgFunc_Logo(const char* pszName, int iSize, void* pbuf)
@@ -773,3 +899,31 @@ void CHud::setNightVisionState(bool state)
 {
 	mNightVisionState = state;
 }
+
+// BSVR start
+// Ground entity for rotating with them in VR (since player rotation is done client side completely) - Max Makes Mods, 2019-04-09
+cl_entity_t* CHud::GetGroundEntity()
+{
+	if (m_iGroundEntIndex > 0)
+	{
+		return gEngfuncs.GetEntityByIndex(m_iGroundEntIndex);
+	}
+	else
+	{
+		return nullptr;
+	}
+}
+
+bool CHud::GetTrainControlsOriginAndOrientation(Vector& origin, Vector& angles)
+{
+	if (0 != m_Train.m_iPos)
+	{
+		origin = m_trainControlPosition;
+		angles.x = -20.f;
+		angles.y = m_trainControlYaw;
+		angles.z = 0.f;
+		return true;
+	}
+	return false;
+}
+// BSVR end

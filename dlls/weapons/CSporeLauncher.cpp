@@ -162,6 +162,9 @@ void CSporeLauncher::PrimaryAttack()
 #ifndef CLIENT_DLL
 		m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
+		// BSVR start
+		// The spore starts at the muzzle and flies where the gun points
+#ifdef VR_SDK_ORIGINAL
 		Vector vecAngles = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle;
 
 		UTIL_MakeVectors(vecAngles);
@@ -171,6 +174,13 @@ void CSporeLauncher::PrimaryAttack()
 			gpGlobals->v_forward * 16 +
 			gpGlobals->v_right * 8 +
 			gpGlobals->v_up * -8;
+#endif
+		Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
+
+		UTIL_MakeVectors(vecAngles);
+
+		const Vector vecSrc = m_pPlayer->GetGunPosition();
+		// BSVR end
 
 		vecAngles = vecAngles + m_pPlayer->GetAutoaimVectorFromPoint(vecSrc, AUTOAIM_10DEGREES);
 
@@ -200,6 +210,12 @@ void CSporeLauncher::PrimaryAttack()
 	m_flNextPrimaryAttack = m_flNextSecondaryAttack = m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 0.5;
 
 	m_ReloadState = ReloadState::NOT_RELOADING;
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.4f);
+#endif
+	// BSVR end
 }
 
 void CSporeLauncher::SecondaryAttack()
@@ -212,6 +228,9 @@ void CSporeLauncher::SecondaryAttack()
 #ifndef CLIENT_DLL
 		m_pPlayer->SetAnimation(PLAYER_ATTACK1);
 
+		// BSVR start
+		// The spore starts at the muzzle and flies where the gun points
+#ifdef VR_SDK_ORIGINAL
 		Vector vecAngles = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle;
 
 		UTIL_MakeVectors(vecAngles);
@@ -221,6 +240,13 @@ void CSporeLauncher::SecondaryAttack()
 			gpGlobals->v_forward * 16 +
 			gpGlobals->v_right * 8 +
 			gpGlobals->v_up * -8;
+#endif
+		Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
+
+		UTIL_MakeVectors(vecAngles);
+
+		const Vector vecSrc = m_pPlayer->GetGunPosition();
+		// BSVR end
 
 		vecAngles = vecAngles + m_pPlayer->GetAutoaimVectorFromPoint(vecSrc, AUTOAIM_10DEGREES);
 
@@ -250,6 +276,12 @@ void CSporeLauncher::SecondaryAttack()
 	m_flNextPrimaryAttack = m_flNextSecondaryAttack = m_flTimeWeaponIdle = UTIL_WeaponTimeBase() + 0.5;
 
 	m_ReloadState = ReloadState::NOT_RELOADING;
+
+// BSVR start
+#ifdef CLIENT_DLL
+	VRRegisterRecoil(0.4f);
+#endif
+	// BSVR end
 }
 
 void CSporeLauncher::Reload()

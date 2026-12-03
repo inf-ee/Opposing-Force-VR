@@ -58,6 +58,11 @@ typedef enum
 	TLK_WOUND,
 	TLK_MORTAL,
 
+	// BSVR start
+	TLK_GIB_NEUTRAL,
+	TLK_GIB_BLOODY,
+	// BSVR end
+
 	TLK_CGROUPS, // MUST be last entry
 } TALKGROUPNAMES;
 
@@ -142,6 +147,9 @@ public:
 	// For following
 	bool CanFollow();
 	bool IsFollowing() { return m_hTargetEnt != NULL && m_hTargetEnt->IsPlayer(); }
+	// BSVR start
+	bool IsFollowing(CBaseEntity* pPlayer) { return pPlayer != nullptr && IsFollowing() && m_hTargetEnt->pev == pPlayer->pev; }
+	// BSVR end
 	void StopFollowing(bool clearSchedule) override;
 	void StartFollowing(CBaseEntity* pLeader);
 	virtual void DeclineFollowing() {}
@@ -175,7 +183,12 @@ public:
 
 	EHANDLE m_hTalkTarget; // who to look at while talking
 	CUSTOM_SCHEDULES;
+
+	// BSVR start
+	// react to player throwing stuff at me
+	virtual void GibAttack(EHandleT<CBaseEntity> thrower, const Vector& pos, int bloodcolor) override;
 };
+// BSVR end
 
 
 // Clients can push talkmonsters out of their way

@@ -1199,6 +1199,11 @@ void GameDLLInit()
 
 	SERVER_COMMAND("exec skill.cfg\n");
 	SERVER_COMMAND("exec skillopfor.cfg\n");
+
+	// BSVR start
+	// Seed rand()
+	srand(rand() ^ time(nullptr));
+	// BSVR end
 }
 
 void GameDLLShutdown()

@@ -38,6 +38,10 @@
 #include "vgui_TeamFortressViewport.h"
 #include "filesystem_utils.h"
 
+// BSVR start
+#include "vr/VRRenderer.h"
+// BSVR end
+
 cl_enginefunc_t gEngfuncs;
 CHud gHUD;
 TeamFortressViewport* gViewPort = NULL;
@@ -214,7 +218,11 @@ int DLLEXPORT HUD_Redraw(float time, int intermission)
 {
 	//	RecClHudRedraw(time, intermission);
 
-	gHUD.Redraw(time, 0 != intermission);
+	// BSVR start
+	gVRRenderer.InterceptHUDRedraw(time, intermission);
+
+	// gHUD.Redraw(time, 0 != intermission);
+	// BSVR end
 
 	return 1;
 }
@@ -270,6 +278,10 @@ void DLLEXPORT HUD_Frame(double time)
 	//	RecClHudFrame(time);
 
 	GetClientVoiceMgr()->Frame(time);
+
+	// BSVR start
+	gVRRenderer.Frame();
+	// BSVR end
 }
 
 
@@ -321,6 +333,14 @@ void CL_LoadParticleMan()
 	}
 }
 
+// BSVR start
+// The engine gets the client's interfaces through this factory, including IClientVGUI (VRClientVGUI.cpp) for the VR Options dialog
+extern "C" DLLEXPORT void* ClientFactory()
+{
+	return (void*)Sys_GetFactoryThis();
+}
+// BSVR end
+
 extern "C" void DLLEXPORT F(void* pv)
 {
 	cldll_func_t* pcldll_func = (cldll_func_t*)pv;
@@ -368,6 +388,10 @@ extern "C" void DLLEXPORT F(void* pv)
 			HUD_DirectorMessage,
 			HUD_GetStudioModelInterface,
 			HUD_ChatInputPosition,
+			// BSVR start
+			nullptr, // pGetPlayerTeam
+			ClientFactory,
+			// BSVR end
 		};
 
 	*pcldll_func = cldll_func;
@@ -417,3 +441,11 @@ public:
 };
 
 EXPOSE_SINGLE_INTERFACE(CClientExports, IGameClientExports, GAMECLIENTEXPORTS_INTERFACE_VERSION);
+
+// BSVR start
+// For weapons.cpp - Max Makes Mods, 2018-02-04
+bool GetHUDWeaponBlocked()
+{
+	return (gHUD.m_iHideHUDDisplay & HIDEHUD_WEAPONBLOCKED) != 0;
+}
+// BSVR end

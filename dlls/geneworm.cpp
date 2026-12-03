@@ -559,7 +559,10 @@ public:
 
 	int Classify() override { return CLASS_ALIEN_MONSTER; }
 
-	int BloodColor() override { return BLOOD_COLOR_GREEN; }
+	// BSVR start - BloodColor() is not virtual in VR (see CBaseEntity)
+	// int BloodColor() override { return BLOOD_COLOR_GREEN; } - original
+	int BloodColor() { return BLOOD_COLOR_GREEN; }
+	// BSVR end
 
 	//Don't gib ever
 	void GibMonster() override {}

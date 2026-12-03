@@ -1,0 +1,22 @@
+#pragma once
+
+// Common defines and types for VR - Max Makes Mods - 2019-04-07
+
+#include <map>
+#include "vector.h"
+
+class CBasePlayer;
+
+enum class VRControllerID : int32_t
+{
+	WEAPON = 0,
+	HAND,
+	INVALID
+};
+
+#define VR_MUZZLE_ATTACHMENT 0
+
+#include "VRStuff.h"
+
+extern GlobalXenMounds gGlobalXenMounds;
+extern VRLevelChangeData g_vrLevelChangeData;

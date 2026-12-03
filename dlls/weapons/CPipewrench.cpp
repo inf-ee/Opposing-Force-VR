@@ -91,6 +91,14 @@ void CPipewrench::Holster()
 
 void CPipewrench::PrimaryAttack()
 {
+	// BSVR start
+	if (CVAR_GET_FLOAT("vr_crowbar_vanilla_attack_enabled") == 0.f)
+	{
+		SetThink(nullptr);
+		return;
+	}
+	// BSVR end
+
 	if (m_iSwingMode == SWING_NONE && !Swing(true) && !UTIL_UseOldWeapons())
 	{
 #ifndef CLIENT_DLL
@@ -102,6 +110,14 @@ void CPipewrench::PrimaryAttack()
 
 void CPipewrench::SecondaryAttack()
 {
+	// BSVR start
+	if (CVAR_GET_FLOAT("vr_crowbar_vanilla_attack_enabled") == 0.f)
+	{
+		SetThink(nullptr);
+		return;
+	}
+	// BSVR end
+
 	if (m_iSwingMode != SWING_START_BIG)
 	{
 		SendWeaponAnim(PIPEWRENCH_BIG_SWING_START);
@@ -130,7 +146,10 @@ bool CPipewrench::Swing(const bool bFirst)
 
 	TraceResult tr;
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+	// BSVR start
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 	Vector vecSrc = m_pPlayer->GetGunPosition();
 	Vector vecEnd = vecSrc + gpGlobals->v_forward * 32;
 
@@ -310,7 +329,10 @@ void CPipewrench::BigSwing()
 {
 	TraceResult tr;
 
-	UTIL_MakeVectors(m_pPlayer->pev->v_angle);
+	// BSVR start
+	// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
+	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+	// BSVR end
 	Vector vecSrc = m_pPlayer->GetGunPosition();
 	Vector vecEnd = vecSrc + gpGlobals->v_forward * 32;
 

@@ -44,6 +44,10 @@
 #define FL_IMMUNE_SLIME (1 << 18)
 #define FL_IMMUNE_LAVA (1 << 19)
 
+// BSVR start
+#define FL_BARNACLED FL_IMMUNE_WATER  // we just use this flag as it isn't used elsewhere - Max Makes Mods, 2019-05-26
+// BSVR end
+
 #define FL_PROXY (1 << 20)		  // This is a spectator proxy
 #define FL_ALWAYSTHINK (1 << 21)  // Brush model flag -- call think every frame regardless of nextthink - ltime (for constantly changing velocity/path)
 #define FL_BASEVELOCITY (1 << 22) // Base velocity has been applied this frame (used to convert base velocity into momentum)
@@ -604,6 +608,10 @@
 #define CONTENT_FLYFIELD -17
 #define CONTENT_GRAVITY_FLYFIELD -18
 #define CONTENT_FOG -19
+
+// BSVR start
+#define CONTENTS_VR_TEMP_HACK	-32		// Hack value used by UTIL_IsPointInEntity
+// BSVR end
 
 #define CONTENT_EMPTY -1
 #define CONTENT_SOLID -2

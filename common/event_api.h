@@ -43,4 +43,8 @@ typedef struct event_api_s
 	void (*EV_KillEvents)(int entnum, const char* eventname);
 } event_api_t;
 
+// BSVR start
+void InterCept_EV_WeaponAnimation(int sequence, int body);
+// BSVR end
+
 extern event_api_t eventapi;

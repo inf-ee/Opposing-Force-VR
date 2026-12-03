@@ -34,7 +34,10 @@ class COFBlackOpsApache : public CBaseMonster
 	void Spawn() override;
 	void Precache() override;
 	int Classify() override { return CLASS_HUMAN_MILITARY; }
-	int BloodColor() override { return DONT_BLEED; }
+	// BSVR start - BloodColor() is not virtual in VR (see CBaseEntity)
+	// int BloodColor() override { return DONT_BLEED; } - original
+	int BloodColor() { return DONT_BLEED; }
+	// BSVR end
 	void Killed(entvars_t* pevAttacker, int iGib) override;
 	void GibMonster() override;
 

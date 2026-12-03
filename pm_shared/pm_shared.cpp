@@ -25,10 +25,14 @@
 #include "pm_materials.h"
 #include "pm_movevars.h"
 #include "pm_debug.h"
+// BSVR start
+#include "com_model.h"
+// BSVR end
 #include <stdio.h>	// NULL
 #include <string.h> // strcpy
 #include <stdlib.h> // atoi
 #include <ctype.h>	// isspace
+
 
 #ifdef CLIENT_DLL
 // Spectator Mode
@@ -41,6 +45,8 @@ static bool pm_shared_initialized = false;
 
 #pragma warning(disable : 4305)
 
+// BSVR start - used from com_model.h
+#ifdef VR_SDK_ORIGINAL
 typedef enum
 {
 	mod_brush,
@@ -48,9 +54,13 @@ typedef enum
 	mod_alias,
 	mod_studio
 } modtype_t;
+#endif
+// BSVR end
 
 playermove_t* pmove = NULL;
 
+// BSVR start - these types come from com_model.h - original:
+#ifdef VR_SDK_ORIGINAL
 typedef struct
 {
 	int planenum;
@@ -75,6 +85,41 @@ typedef struct hull_s
 	Vector clip_mins;
 	Vector clip_maxs;
 } hull_t;
+#endif
+// BSVR end
+
+// BSVR start
+// Set by VRControllerInteractionManager while the player grabs a ladder with the controllers
+bool pmoveIgnoreLadders = false;
+
+// and again we are in include hell and use an extern declaration to escape :S
+extern bool VRGlobalIsInstantAccelerateOn();
+extern bool VRGlobalIsInstantDecelerateOn();
+extern bool VRGlobalGetNoclipMode();
+extern bool VRNotifyStuckEnt(int player, int ent);
+extern bool VRGlobalIsPointInsideEnt(const float* point, int ent);
+extern void VRGetMaxClimbSpeed(float& updown, float& sideways);
+extern void VRGetCVARSpeeds(float& forwardSpeed, float& backSpeed, float& sideSpeed, float& upSpeed);
+extern int VRGetLadderMode();
+extern int VRGetGrabbedLadder(int player); // For client or server to use to identify (index into edicts or cl_entities)
+inline bool VRIsGrabbingLadder() { return VRGetGrabbedLadder(pmove->player_index) > 0; }
+extern bool VRIsPullingOnLedge(int player);
+extern bool VRIsAutoDuckingEnabled(int player);
+extern float VRGetSmoothStepsSetting();
+
+
+// Forward declare methods, so we can move them around without the compiler going all "omg" - Max Makes Mods, 2018-04-01
+void PM_CheckWaterJump(void);
+void PM_CheckFalling(void);
+void PM_PlayWaterSounds(void);
+void PM_Jump(void);
+// BSVR end
+
+// BSVR start
+#define DEFAULT_MOVEMENT_SPEED 270
+#define DEFAULT_MAX_CLIMB_SPEED 200
+#define DEFAULT_MAX_SIDEWAYS_SPEED 50
+// BSVR end
 
 // Ducking time
 #define TIME_TO_DUCK 0.4
@@ -838,12 +883,37 @@ int PM_ClipVelocity(Vector in, Vector normal, Vector& out, float overbounce)
 	return blocked;
 }
 
+// BSVR start
+// No gravity under water in VR - Max Makes Mods, 2018-01-28
+// Moved into separate function with improved logic - Max Makes Mods, 2018-11-18
+// Disable gravity after using VR teleporter in water
+// and reenable gravity after moving/jumping/crouching using default game inputs.
+// (g_vrTeleportInWater is set to true in player.cpp on server dll when teleporting in water.)
+bool g_vrTeleportInWater = false;
+bool IsInWaterAndIsGravityDisabled()
+{
+	// If player uses vanilla game movements, reset g_vrTeleportInWater to false.
+	if (0 != pmove->cmd.forwardmove || 0 != pmove->cmd.sidemove || 0 != pmove->cmd.upmove || (pmove->cmd.buttons & (IN_JUMP | IN_DUCK)) != 0)
+	{
+		g_vrTeleportInWater = false;
+	}
+	return (pmove->waterlevel > 0) && g_vrTeleportInWater;
+}
+// BSVR end
+
 void PM_AddCorrectGravity()
 {
 	float ent_gravity;
 
 	if (0 != pmove->waterjumptime)
 		return;
+
+	// BSVR start
+	if (IsInWaterAndIsGravityDisabled())
+	{
+		return;
+	}
+	// BSVR end
 
 	if (0 != pmove->gravity)
 		ent_gravity = pmove->gravity;
@@ -867,6 +937,13 @@ void PM_FixupGravityVelocity()
 	if (0 != pmove->waterjumptime)
 		return;
 
+	// BSVR start
+	if (IsInWaterAndIsGravityDisabled())
+	{
+		return;
+	}
+	// BSVR end
+
 	if (0 != pmove->gravity)
 		ent_gravity = pmove->gravity;
 	else
@@ -877,6 +954,16 @@ void PM_FixupGravityVelocity()
 
 	PM_CheckVelocity();
 }
+
+// BSVR start
+void PM_VR_MoveAwayFromStuckEntityIfPossible(Vector end, pmtrace_t& trace)
+{
+	// TODO!
+	trace.fraction = 1;
+	trace.allsolid = 0;
+	VectorCopy(end, trace.endpos);
+}
+// BSVR end
 
 /*
 ============
@@ -923,16 +1010,25 @@ int PM_FlyMove()
 		// See if we can make it from origin to end point.
 		trace = pmove->PM_PlayerTrace(pmove->origin, end, PM_NORMAL, -1);
 
-		allFraction += trace.fraction;
+		// allFraction += trace.fraction; // BSVR moved down
 		// If we started in a solid object, or we were in solid space
 		//  the whole way, zero out our velocity and return that we
 		//  are blocked by floor and wall.
 		if (0 != trace.allsolid)
-		{ // entity is trapped in another solid
+		{
+			// BSVR start
+			PM_VR_MoveAwayFromStuckEntityIfPossible(end, trace);
+			// original commented code
+			// // entity is trapped in another solid
+#ifdef VR_SDK_ORIGINAL
 			VectorCopy(vec3_origin, pmove->velocity);
 			//Con_DPrintf("Trapped 4\n");
 			return 4;
+#endif
+			// BSVR end
 		}
+
+		allFraction += trace.fraction; // BSVR moved from above
 
 		// If we moved some portion of the total distance, then
 		//  copy the end position into the pmove->origin and
@@ -995,7 +1091,11 @@ int PM_FlyMove()
 		// relfect player velocity
 		// Only give this a try for first impact plane because you can get yourself stuck in an acute corner by jumping in place
 		//  and pressing forward and nobody was really using this bounce/reflection feature anyway...
-		if (numplanes == 1 && pmove->movetype == MOVETYPE_WALK && ((pmove->onground == -1) || (pmove->friction != 1)))
+		// BSVR start
+		// if (numplanes == 1 && pmove->movetype == MOVETYPE_WALK && ((pmove->onground == -1) || (pmove->friction != 1))) - original
+		if ((pmove->movetype == MOVETYPE_WALK || pmove->movetype == MOVETYPE_NOCLIP) &&
+			((pmove->onground != -1) || (pmove->friction != 1))) // relfect player velocity
+		// BSVR end
 		{
 			for (i = 0; i < numplanes; i++)
 			{
@@ -1091,6 +1191,16 @@ void PM_Accelerate(Vector wishdir, float wishspeed, float accel)
 	// If waterjumping, don't accelerate
 	if (0 != pmove->waterjumptime)
 		return;
+
+	// BSVR start
+	// If player has enabled instant acceleration in VR,
+	// we simply set the velocity to wishdir*wishspeed and are done here.
+	if (VRGlobalIsInstantAccelerateOn())
+	{
+		VectorScale(wishdir, wishspeed, pmove->velocity);
+		return;
+	}
+	// BSVR end
 
 	// See if we are changing direction a bit
 	currentspeed = DotProduct(pmove->velocity, wishdir);
@@ -1301,6 +1411,16 @@ void PM_Friction()
 	if (0 != pmove->waterjumptime)
 		return;
 
+	// BSVR start
+	// If player has enabled instant stop in VR,
+	// we simply set the velocity to 0 and are done here.
+	if (VRGlobalIsInstantDecelerateOn())
+	{
+		VectorClear(pmove->velocity);
+		return;
+	}
+	// BSVR end
+
 	// Get velocity
 	vel = pmove->velocity;
 
@@ -1389,10 +1509,20 @@ void PM_AirAccelerate(Vector wishdir, float wishspeed, float accel)
 		return;
 	// Determine acceleration speed after acceleration
 
-	accelspeed = accel * wishspeed * pmove->frametime * pmove->friction;
-	// Cap it
-	if (accelspeed > addspeed)
+	// BSVR start
+	// Upstream code moved to else
+	if (VRGlobalIsInstantAccelerateOn())
+	{
 		accelspeed = addspeed;
+	}
+	else
+	{
+		accelspeed = accel * wishspeed * pmove->frametime * pmove->friction;
+		// Cap it
+		if (accelspeed > addspeed)
+			accelspeed = addspeed;
+	}
+	// BSVR end
 
 	// Adjust pmove vel.
 	for (i = 0; i < 3; i++)
@@ -1426,10 +1556,38 @@ void PM_WaterMove()
 		wishvel[i] = pmove->forward[i] * pmove->cmd.forwardmove + pmove->right[i] * pmove->cmd.sidemove;
 
 	// Sinking after no other movement occurs
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	if (0 == pmove->cmd.forwardmove && 0 == pmove->cmd.sidemove && 0 == pmove->cmd.upmove)
 		wishvel[2] -= 60; // drift towards bottom
 	else				  // Go straight up by upmove amount.
 		wishvel[2] += pmove->cmd.upmove;
+#endif
+	if (0 == pmove->cmd.forwardmove && 0 == pmove->cmd.sidemove && 0 == pmove->cmd.upmove && (pmove->oldbuttons & (IN_JUMP | IN_DUCK)) == 0)
+	{
+		if (IsInWaterAndIsGravityDisabled())
+		{
+			wishvel[2] = 0;
+		}
+		else
+		{
+			wishvel[2] -= 60; // drift towards bottom
+		}
+	}
+	else
+	{
+		// Go straight up by upmove amount.
+		wishvel[2] += pmove->cmd.upmove;
+		if ((pmove->oldbuttons & IN_JUMP) != 0)
+		{
+			wishvel[2] += 320.f;
+		}
+		if ((pmove->oldbuttons & IN_DUCK) != 0)
+		{
+			wishvel[2] -= 320.f;
+		}
+	}
+	// BSVR end
 
 	// Copy it over and determine speed
 	VectorCopy(wishvel, wishdir);
@@ -1652,10 +1810,19 @@ void PM_CatagorizePosition()
 	point[1] = pmove->origin[1];
 	point[2] = pmove->origin[2] - 2;
 
-	if (pmove->velocity[2] > 180) // Shooting up really fast.  Definitely not on ground.
+	// BSVR start - updated to 90
+	// if (pmove->velocity[2] > 180) // Shooting up really fast.  Definitely not on ground. - original
+	if (pmove->velocity[2] > 90) // Shooting up really fast.  Definitely not on ground.
+	// BSVR end
 	{
 		pmove->onground = -1;
 	}
+	// BSVR start
+	else if ((g_onladder || pmove->movetype == MOVETYPE_FLY) && pmove->velocity[2] > 0.f) // Moving up on ladder, not on ground
+	{
+		pmove->onground = -1;
+	}
+	// BSVR end
 	else
 	{
 		// Try and move down.
@@ -1671,9 +1838,12 @@ void PM_CatagorizePosition()
 		{
 			// Then we are not in water jump sequence
 			pmove->waterjumptime = 0;
+			// BSVR start
+			// This breaks a lot of initial upwards movement in 90fps, so we don't do that anymore. - Max Makes Mods, 2019-07-29
 			// If we could make the move, drop us down that 1 pixel
-			if (pmove->waterlevel < 2 && 0 == tr.startsolid && 0 == tr.allsolid)
-				VectorCopy(tr.endpos, pmove->origin);
+			// if (pmove->waterlevel < 2 && 0 == tr.startsolid && 0 == tr.allsolid)
+			// 	VectorCopy(tr.endpos, pmove->origin);
+			// BSVR end
 		}
 
 		// Standing on an entity other than the world
@@ -1764,7 +1934,7 @@ bool PM_CheckStuck()
 
 	// If position is okay, exit
 	hitent = pmove->PM_TestPlayerPosition(pmove->origin, &traceresult);
-	if (hitent == -1)
+	if (hitent != 0) // Only get stuck on world, not on entities - Max Makes Mods, 2018-02-11 - BSVR - was == -1
 	{
 		PM_ResetStuckOffsets(pmove->player_index, pmove->server);
 		return false;
@@ -2010,27 +2180,29 @@ float PM_SplineFraction(float value, float scale)
 	return 3 * valueSquared - 2 * valueSquared * value;
 }
 
-void PM_FixPlayerCrouchStuck(int direction)
-{
-	int hitent;
-	int i;
-	Vector test;
+// BSVR start - moved down
+// void PM_FixPlayerCrouchStuck(int direction)
+// {
+// 	int hitent;
+// 	int i;
+// 	Vector test;
 
-	hitent = pmove->PM_TestPlayerPosition(pmove->origin, NULL);
-	if (hitent == -1)
-		return;
+// 	hitent = pmove->PM_TestPlayerPosition(pmove->origin, NULL);
+// 	if (hitent == -1)
+// 		return;
 
-	VectorCopy(pmove->origin, test);
-	for (i = 0; i < 36; i++)
-	{
-		pmove->origin[2] += direction;
-		hitent = pmove->PM_TestPlayerPosition(pmove->origin, NULL);
-		if (hitent == -1)
-			return;
-	}
+// 	VectorCopy(pmove->origin, test);
+// 	for (i = 0; i < 36; i++)
+// 	{
+// 		pmove->origin[2] += direction;
+// 		hitent = pmove->PM_TestPlayerPosition(pmove->origin, NULL);
+// 		if (hitent == -1)
+// 			return;
+// 	}
 
-	VectorCopy(test, pmove->origin); // Failed
-}
+// 	VectorCopy(test, pmove->origin); // Failed
+// }
+// BSVR end
 
 void PM_UnDuck()
 {
@@ -2076,11 +2248,37 @@ void PM_UnDuck()
 	}
 }
 
+// BSVR start - moved down
+void PM_FixPlayerCrouchStuck(int direction)
+{
+	int hitent;
+	int i;
+	Vector test;
+
+	hitent = pmove->PM_TestPlayerPosition(pmove->origin, NULL);
+	if (hitent == -1)
+		return;
+
+	VectorCopy(pmove->origin, test);
+	for (i = 0; i < 36; i++)
+	{
+		pmove->origin[2] += direction;
+		hitent = pmove->PM_TestPlayerPosition(pmove->origin, NULL);
+		if (hitent == -1)
+			return;
+	}
+
+	VectorCopy(test, pmove->origin); // Failed
+}
+// BSVR end
+
 void PM_Duck()
 {
 	int i;
 	float time;
-	float duckFraction;
+	// BSVR start - only used in the disabled duck view height code
+	// float duckFraction; - original
+	// BSVR end
 
 	int buttonsChanged = (pmove->oldbuttons ^ pmove->cmd.buttons); // These buttons have changed this frame
 	int nButtonPressed = buttonsChanged & pmove->cmd.buttons;	   // The changed ones still down are "pressed"
@@ -2115,53 +2313,81 @@ void PM_Duck()
 		pmove->cmd.upmove *= PLAYER_DUCKING_MULTIPLIER;
 	}
 
-	if ((pmove->cmd.buttons & IN_DUCK) != 0 || (0 != pmove->bInDuck) || (pmove->flags & FL_DUCKING) != 0)
+	// BSVR start - X_IN_VRDUCK added (physical crouch in VR)
+	// if ((pmove->cmd.buttons & IN_DUCK) != 0 || (0 != pmove->bInDuck) || (pmove->flags & FL_DUCKING) != 0) - original
+	if ((pmove->cmd.buttons & IN_DUCK) != 0 || (pmove->cmd.buttons_ex & X_IN_VRDUCK) != 0 || (0 != pmove->bInDuck) || (pmove->flags & FL_DUCKING) != 0)
+	// BSVR end
 	{
-		if ((pmove->cmd.buttons & IN_DUCK) != 0)
+		// BSVR start - X_IN_VRDUCK added
+		// if ((pmove->cmd.buttons & IN_DUCK) != 0) - original
+		if ((pmove->cmd.buttons & IN_DUCK) != 0 || (pmove->cmd.buttons_ex & X_IN_VRDUCK) != 0)
+		// BSVR end
 		{
+			// BSVR start
+			bool switchToDuck = false;
+			// BSVR end
+
 			if ((nButtonPressed & IN_DUCK) != 0 && (pmove->flags & FL_DUCKING) == 0)
 			{
 				// Use 1 second so super long jump will work
 				pmove->flDuckTime = 1000;
 				pmove->bInDuck = 1;
+				// BSVR start
+				switchToDuck = true;
+				// BSVR end
 			}
 
 			time = V_max(0.0, (1.0 - (float)pmove->flDuckTime / 1000.0));
 
-			if (0 != pmove->bInDuck)
+			// BSVR start changed body
+			// if (0 != pmove->bInDuck) - original
+			if (0 != pmove->bInDuck && ((float)pmove->flDuckTime / 1000.0 <= (1.0 - TIME_TO_DUCK)) || (pmove->onground == -1) || ((pmove->cmd.buttons_ex & X_IN_VRDUCK) != 0 && (pmove->flags & FL_DUCKING) == 0)) // BSVR: VR crouch ducks immediately (as in Half-Life-VR)
+			{
+				pmove->bInDuck = 0;
+				switchToDuck = true;
+			}
+			// BSVR end
+
+			// BSVR start changed condition
+			if (switchToDuck)
+			// BSVR end
 			{
 				// Finish ducking immediately if duck time is over or not on ground
-				if (((float)pmove->flDuckTime / 1000.0 <= (1.0 - TIME_TO_DUCK)) ||
-					(pmove->onground == -1))
-				{
-					pmove->usehull = 1;
-					pmove->view_ofs = VEC_DUCK_VIEW;
-					pmove->flags |= FL_DUCKING;
-					pmove->bInDuck = 0;
+				// BSVR start commented out
+				// if (((float)pmove->flDuckTime / 1000.0 <= (1.0 - TIME_TO_DUCK)) ||
+				// 	(pmove->onground == -1))
+				// BSVR end
+				pmove->usehull = 1;
+				// pmove->view_ofs = VEC_DUCK_VIEW; // BSVR: view_ofs is driven by the HMD (UpdateVRHeadset), removed as in Half-Life-VR
+				pmove->flags |= FL_DUCKING;
+				// BSVR start commented out
+				// pmove->bInDuck = 0;
+				// BSVR end
 
-					// HACKHACK - Fudge for collision bug - no time to fix this properly
-					if (pmove->onground != -1)
+				// HACKHACK - Fudge for collision bug - no time to fix this properly
+				if (pmove->onground != -1)
+				{
+					for (i = 0; i < 3; i++)
 					{
-						for (i = 0; i < 3; i++)
-						{
-							pmove->origin[i] -= (pmove->player_mins[1][i] - pmove->player_mins[0][i]);
-						}
-						// See if we are stuck?
-						PM_FixPlayerCrouchStuck(STUCK_MOVEUP);
-
-						// Recatagorize position since ducking can change origin
-						PM_CatagorizePosition();
+						pmove->origin[i] -= (pmove->player_mins[1][i] - pmove->player_mins[0][i]);
 					}
-				}
-				else
-				{
-					float fMore = (VEC_DUCK_HULL_MIN[2] - VEC_HULL_MIN[2]);
+					// See if we are stuck?
+					PM_FixPlayerCrouchStuck(STUCK_MOVEUP);
 
-					// Calc parametric time
-					duckFraction = PM_SplineFraction(time, (1.0 / TIME_TO_DUCK));
-					pmove->view_ofs[2] = ((VEC_DUCK_VIEW[2] - fMore) * duckFraction) + (VEC_VIEW[2] * (1 - duckFraction));
+					// Recatagorize position since ducking can change origin
+					PM_CatagorizePosition();
 				}
 			}
+			// BSVR start commented out
+			// else
+			// {
+			// 	float fMore = (VEC_DUCK_HULL_MIN[2] - VEC_HULL_MIN[2]);
+
+			// 	// Calc parametric time
+			// 	duckFraction = PM_SplineFraction(time, (1.0 / TIME_TO_DUCK));
+			// 	// pmove->view_ofs[2] = ((VEC_DUCK_VIEW[2] - fMore) * duckFraction) + (VEC_VIEW[2] * (1 - duckFraction)); // BSVR: view_ofs is driven by the HMD, removed as in Half-Life-VR
+			// }
+			// BSVR end
 		}
 		else
 		{
@@ -2169,121 +2395,147 @@ void PM_Duck()
 			PM_UnDuck();
 		}
 	}
+
+	// BSVR start
+	if ((pmove->flags & FL_DUCKING) != 0)
+	{
+		pmove->cmd.forwardmove *= 0.333;
+		pmove->cmd.sidemove *= 0.333;
+		pmove->cmd.upmove *= 0.333;
+		pmove->usehull = 1;
+	}
+	else
+	{
+		pmove->usehull = 0;
+	}
+	// BSVR end
 }
 
 void PM_LadderMove(physent_t* pLadder)
 {
-	Vector ladderCenter;
-	trace_t trace;
-	Vector floor;
-	Vector modelmins, modelmaxs;
-
-	if (pmove->movetype == MOVETYPE_NOCLIP)
+	// BSVR start - fully copy of Half-Life: VR code
+	if (VRGlobalGetNoclipMode())
+	{
 		return;
+	}
 
-
-	pmove->PM_GetModelBounds(pLadder->model, modelmins, modelmaxs);
-
-	VectorAdd(modelmins, modelmaxs, ladderCenter);
-	VectorScale(ladderCenter, 0.5, ladderCenter);
-
-	pmove->movetype = MOVETYPE_FLY;
-
-	// On ladder, convert movement to be relative to the ladder
-
-	VectorCopy(pmove->origin, floor);
-	floor[2] += pmove->player_mins[pmove->usehull][2] - 1;
-
-	const bool onFloor = pmove->PM_PointContents(floor, NULL) == CONTENTS_SOLID;
+	int ladderMode = VRGetLadderMode();
+	if (ladderMode == VR_LADDER_MODE_IMMERSIVE_ONLY)
+	{
+		return;
+	}
 
 	pmove->gravity = 0;
-	PM_TraceModel(pLadder, pmove->origin, ladderCenter, &trace);
-	if (trace.fraction != 1.0)
+	pmove->movetype = MOVETYPE_FLY;
+
+	Vector modelmins{0.f, 0.f, 0.f};
+	Vector modelmaxs{0.f, 0.f, 0.f};
+	pmove->PM_GetModelBounds(pLadder->model, modelmins, modelmaxs);
+
+	Vector ladderCenter{0.f, 0.f, 0.f};
+	VectorAdd(modelmins, modelmaxs, ladderCenter);
+	VectorScale(ladderCenter, 0.5, ladderCenter);
+	VectorAdd(ladderCenter, pLadder->origin, ladderCenter);
+
+	bool onFloor = ((pmove->flags & FL_ONGROUND) != 0) || pmove->onground >= 0;
+
+	if (!onFloor)
 	{
-		float forward = 0, right = 0;
-		Vector vpn, v_right;
-		float flSpeed = MAX_CLIMB_SPEED;
+		Vector floor{0.f, 0.f, 0.f};
+		VectorCopy(pmove->origin, floor);
+		floor[2] += pmove->player_mins[pmove->usehull][2] - 1;
+		onFloor = pmove->PM_PointContents(floor, nullptr) == CONTENTS_SOLID;
+	}
 
-		// they shouldn't be able to move faster than their maxspeed
-		if (flSpeed > pmove->maxspeed)
+	trace_t trace{0};
+	float result = pmove->PM_TraceModel(pLadder, pmove->origin, ladderCenter, &trace);
+	if (result >= 0.f && result < 1.f && trace.fraction >= 0.f && trace.fraction < 1.f && !IS_NAN(trace.plane.normal[0]) && !IS_NAN(trace.plane.normal[1]) && !IS_NAN(trace.plane.normal[2]))
+	{
+		if ((pmove->cmd.buttons & IN_JUMP) != 0 && ladderMode == VR_LADDER_MODE_LEGACY_ONLY)
 		{
-			flSpeed = pmove->maxspeed;
-		}
-
-		AngleVectors(pmove->angles, &vpn, &v_right, NULL);
-
-		if ((pmove->flags & FL_DUCKING) != 0)
-		{
-			flSpeed *= PLAYER_DUCKING_MULTIPLIER;
-		}
-
-		if ((pmove->cmd.buttons & IN_BACK) != 0)
-		{
-			forward -= flSpeed;
-		}
-		if ((pmove->cmd.buttons & IN_FORWARD) != 0)
-		{
-			forward += flSpeed;
-		}
-		if ((pmove->cmd.buttons & IN_MOVELEFT) != 0)
-		{
-			right -= flSpeed;
-		}
-		if ((pmove->cmd.buttons & IN_MOVERIGHT) != 0)
-		{
-			right += flSpeed;
-		}
-
-		if ((pmove->cmd.buttons & IN_JUMP) != 0)
-		{
-			pmove->movetype = MOVETYPE_WALK;
+			pmove->movetype = MOVETYPE_NOCLIP; // pmove->movetype = MOVETYPE_WALK; Restore to MOVETYPE_NOCLIP in VR
 			VectorScale(trace.plane.normal, 270, pmove->velocity);
 		}
 		else
 		{
-			if (forward != 0 || right != 0)
-			{
-				Vector velocity, perp, cross, lateral, tmp;
-				float normal;
+			float forwardSpeed = DEFAULT_MOVEMENT_SPEED;
+			float backSpeed = DEFAULT_MOVEMENT_SPEED;
+			float sideSpeed = DEFAULT_MOVEMENT_SPEED;
+			float upSpeed = DEFAULT_MOVEMENT_SPEED;
+			float maxClimbSpeed = DEFAULT_MAX_CLIMB_SPEED;
+			float maxSidewaysSpeed = DEFAULT_MAX_SIDEWAYS_SPEED;
+			VRGetCVARSpeeds(forwardSpeed, backSpeed, sideSpeed, upSpeed);
+			VRGetMaxClimbSpeed(maxClimbSpeed, maxSidewaysSpeed);
+			if (forwardSpeed <= 1.f)
+				forwardSpeed = DEFAULT_MOVEMENT_SPEED;
+			if (backSpeed <= 1.f)
+				backSpeed = DEFAULT_MOVEMENT_SPEED;
+			if (sideSpeed <= 1.f)
+				sideSpeed = DEFAULT_MOVEMENT_SPEED;
+			if (upSpeed <= 1.f)
+				upSpeed = DEFAULT_MOVEMENT_SPEED;
+			if (maxClimbSpeed <= 1.f)
+				maxClimbSpeed = DEFAULT_MAX_CLIMB_SPEED;
+			if (maxSidewaysSpeed <= 1.f)
+				maxSidewaysSpeed = DEFAULT_MAX_SIDEWAYS_SPEED;
 
-				//ALERT(at_console, "pev %.2f %.2f %.2f - ",
-				//	pev->velocity.x, pev->velocity.y, pev->velocity.z);
-				// Calculate player's intended velocity
-				//Vector velocity = (forward * gpGlobals->v_forward) + (right * gpGlobals->v_right);
-				VectorScale(vpn, forward, velocity);
+			float up;
+			if (pmove->cmd.forwardmove > 0.f)
+			{
+				up = (pmove->cmd.forwardmove / forwardSpeed) * maxClimbSpeed;
+			}
+			else
+			{
+				up = (pmove->cmd.forwardmove / backSpeed) * maxClimbSpeed;
+			}
+			up += (pmove->cmd.upmove / upSpeed) * maxClimbSpeed;
+
+			float right = (pmove->cmd.sidemove / sideSpeed) * maxSidewaysSpeed;
+
+			if (up != 0.f || right != 0.f)
+			{
+				Vector ladderSize;
+				VectorSubtract(pLadder->maxs, pLadder->mins, ladderSize);
+
+				// get direction vectors for climbing on this ladder
+				Vector v_up{0.f, 0.f, 0.f};
+				Vector v_right{0.f, 0.f, 0.f};
+
+				// ladder is horizontal
+				if (fabs(trace.plane.normal[2]) > 0.995f)
+				{
+					// guesstimate vectors in horizontal ladder plane
+					if (ladderSize[0] > ladderSize[1])
+					{
+						v_up[0] = 1.f;
+						v_right[1] = -1.f;
+					}
+					else
+					{
+						v_up[1] = 1.f;
+						v_right[0] = 1.f;
+					}
+				}
+				else
+				{
+					// calculate vectors in vertical ladder plane
+					CrossProduct(Vector{0.f, 0.f, 1.f}, trace.plane.normal, v_right);
+					CrossProduct(trace.plane.normal, v_right, v_up);
+				}
+
+				// Calculate velocity
+				Vector velocity;
+				VectorScale(v_up, up, velocity);
 				VectorMA(velocity, right, v_right, velocity);
 
-
-				// Perpendicular in the ladder plane
-				//					Vector perp = CrossProduct( Vector(0,0,1), trace.vecPlaneNormal );
-				//					perp = perp.Normalize();
-				VectorClear(tmp);
-				tmp[2] = 1;
-				CrossProduct(tmp, trace.plane.normal, perp);
-				VectorNormalize(perp);
-
-
-				// decompose velocity into ladder plane
-				normal = DotProduct(velocity, trace.plane.normal);
-				// This is the velocity into the face of the ladder
-				VectorScale(trace.plane.normal, normal, cross);
-
-
-				// This is the player's additional velocity
-				VectorSubtract(velocity, cross, lateral);
-
-				// This turns the velocity into the face of the ladder into velocity that
-				// is roughly vertically perpendicular to the face of the ladder.
-				// NOTE: It IS possible to face up and move down or face down and move up
-				// because the velocity is a sum of the directional velocity and the converted
-				// velocity through the face of the ladder -- by design.
-				CrossProduct(trace.plane.normal, perp, tmp);
-				VectorMA(lateral, -normal, tmp, pmove->velocity);
-				if (onFloor && normal > 0) // On ground moving away from the ladder
+				if (onFloor && velocity[2] < 0.f)
 				{
-					VectorMA(pmove->velocity, MAX_CLIMB_SPEED, trace.plane.normal, pmove->velocity);
+					VectorScale(trace.plane.normal, Length(velocity), pmove->velocity);
 				}
-				//pev->velocity = lateral - (CrossProduct( trace.vecPlaneNormal, perp ) * normal);
+				else
+				{
+					VectorCopy(velocity, pmove->velocity);
+				}
 			}
 			else
 			{
@@ -2291,38 +2543,254 @@ void PM_LadderMove(physent_t* pLadder)
 			}
 		}
 	}
+
+	PM_CheckVelocity();
+	// BSVR end
+
+	// BSVR start - upstream SDK version
+	// Vector ladderCenter;
+	// trace_t trace;
+	// Vector floor;
+	// Vector modelmins, modelmaxs;
+
+	// if (pmove->movetype == MOVETYPE_NOCLIP)
+	// 	return;
+
+
+	// pmove->PM_GetModelBounds(pLadder->model, modelmins, modelmaxs);
+
+	// VectorAdd(modelmins, modelmaxs, ladderCenter);
+	// VectorScale(ladderCenter, 0.5, ladderCenter);
+
+	// pmove->movetype = MOVETYPE_FLY;
+
+	// // On ladder, convert movement to be relative to the ladder
+
+	// VectorCopy(pmove->origin, floor);
+	// floor[2] += pmove->player_mins[pmove->usehull][2] - 1;
+
+	// const bool onFloor = pmove->PM_PointContents(floor, NULL) == CONTENTS_SOLID;
+
+	// pmove->gravity = 0;
+	// PM_TraceModel(pLadder, pmove->origin, ladderCenter, &trace);
+	// if (trace.fraction != 1.0)
+	// {
+	// 	float forward = 0, right = 0;
+	// 	Vector vpn, v_right;
+	// 	float flSpeed = MAX_CLIMB_SPEED;
+
+	// 	// they shouldn't be able to move faster than their maxspeed
+	// 	if (flSpeed > pmove->maxspeed)
+	// 	{
+	// 		flSpeed = pmove->maxspeed;
+	// 	}
+
+	// 	AngleVectors(pmove->angles, &vpn, &v_right, NULL);
+
+	// 	if ((pmove->flags & FL_DUCKING) != 0)
+	// 	{
+	// 		flSpeed *= PLAYER_DUCKING_MULTIPLIER;
+	// 	}
+
+	// 	if ((pmove->cmd.buttons & IN_BACK) != 0)
+	// 	{
+	// 		forward -= flSpeed;
+	// 	}
+	// 	if ((pmove->cmd.buttons & IN_FORWARD) != 0)
+	// 	{
+	// 		forward += flSpeed;
+	// 	}
+	// 	if ((pmove->cmd.buttons & IN_MOVELEFT) != 0)
+	// 	{
+	// 		right -= flSpeed;
+	// 	}
+	// 	if ((pmove->cmd.buttons & IN_MOVERIGHT) != 0)
+	// 	{
+	// 		right += flSpeed;
+	// 	}
+
+	// 	if ((pmove->cmd.buttons & IN_JUMP) != 0)
+	// 	{
+	// 		pmove->movetype = MOVETYPE_WALK;
+	// 		VectorScale(trace.plane.normal, 270, pmove->velocity);
+	// 	}
+	// 	else
+	// 	{
+	// 		if (forward != 0 || right != 0)
+	// 		{
+	// 			Vector velocity, perp, cross, lateral, tmp;
+	// 			float normal;
+
+	// 			//ALERT(at_console, "pev %.2f %.2f %.2f - ",
+	// 			//	pev->velocity.x, pev->velocity.y, pev->velocity.z);
+	// 			// Calculate player's intended velocity
+	// 			//Vector velocity = (forward * gpGlobals->v_forward) + (right * gpGlobals->v_right);
+	// 			VectorScale(vpn, forward, velocity);
+	// 			VectorMA(velocity, right, v_right, velocity);
+
+
+	// 			// Perpendicular in the ladder plane
+	// 			//					Vector perp = CrossProduct( Vector(0,0,1), trace.vecPlaneNormal );
+	// 			//					perp = perp.Normalize();
+	// 			VectorClear(tmp);
+	// 			tmp[2] = 1;
+	// 			CrossProduct(tmp, trace.plane.normal, perp);
+	// 			VectorNormalize(perp);
+
+
+	// 			// decompose velocity into ladder plane
+	// 			normal = DotProduct(velocity, trace.plane.normal);
+	// 			// This is the velocity into the face of the ladder
+	// 			VectorScale(trace.plane.normal, normal, cross);
+
+
+	// 			// This is the player's additional velocity
+	// 			VectorSubtract(velocity, cross, lateral);
+
+	// 			// This turns the velocity into the face of the ladder into velocity that
+	// 			// is roughly vertically perpendicular to the face of the ladder.
+	// 			// NOTE: It IS possible to face up and move down or face down and move up
+	// 			// because the velocity is a sum of the directional velocity and the converted
+	// 			// velocity through the face of the ladder -- by design.
+	// 			CrossProduct(trace.plane.normal, perp, tmp);
+	// 			VectorMA(lateral, -normal, tmp, pmove->velocity);
+	// 			if (onFloor && normal > 0) // On ground moving away from the ladder
+	// 			{
+	// 				VectorMA(pmove->velocity, MAX_CLIMB_SPEED, trace.plane.normal, pmove->velocity);
+	// 			}
+	// 			//pev->velocity = lateral - (CrossProduct( trace.vecPlaneNormal, perp ) * normal);
+	// 		}
+	// 		else
+	// 		{
+	// 			VectorClear(pmove->velocity);
+	// 		}
+	// 	}
+	// }
+	// BSVR end
 }
 
-physent_t* PM_Ladder()
-{
-	int i;
-	physent_t* pe;
-	hull_t* hull;
-	int num;
-	Vector test;
+// BSVR start
+physent_t* g_pLastLadder = nullptr;
 
-	for (i = 0; i < pmove->nummoveent; i++)
+physent_t* PM_Ladder2(void)
+{
+	if (VRGlobalGetNoclipMode())
+		return nullptr;
+
+	int grabbedLaderIndex = VRGetGrabbedLadder(pmove->player_index);
+
+	for (int i = 0; i < pmove->nummoveent; i++)
 	{
-		pe = &pmove->moveents[i];
+		physent_t* pe = &pmove->moveents[i];
 
 		if (pe->model && (modtype_t)pmove->PM_GetModelType(pe->model) == mod_brush && pe->skin == CONTENTS_LADDER)
 		{
+			if (grabbedLaderIndex > 0)
+			{
+				if (grabbedLaderIndex == pe->info)
+				{
+					return pe;
+				}
+			}
+			else if (VRGetLadderMode() == VR_LADDER_MODE_LEGACY_ONLY)
+			{
+				Vector test;
+				hull_t* hull = static_cast<hull_t*>(pmove->PM_HullForBsp(pe, test));
 
-			hull = (hull_t*)pmove->PM_HullForBsp(pe, test);
-			num = hull->firstclipnode;
+				// Offset the test point appropriately for this hull.
+				// test = origin - test
+				VectorSubtract(pmove->origin, test, test);
 
-			// Offset the test point appropriately for this hull.
-			VectorSubtract(pmove->origin, test, test);
+				// Test the player's hull for intersection with this model
+				if (pmove->PM_HullPointContents(hull, hull->firstclipnode, test) == CONTENTS_EMPTY)
+				{
+					if (g_pLastLadder == pe)
+					{
+						// Even the slightest head movements make the player fall off a ladder,
+						// so here we will do an additional check if the player is "close enough" to stay on the ladder.
 
-			// Test the player's hull for intersection with this model
-			if (pmove->PM_HullPointContents(hull, num, test) == CONTENTS_EMPTY)
-				continue;
+						// Get ladder center in world space
+						Vector modelmins{0.f, 0.f, 0.f};
+						Vector modelmaxs{0.f, 0.f, 0.f};
+						pmove->PM_GetModelBounds(pe->model, modelmins, modelmaxs);
+						Vector ladderCenter{0.f, 0.f, 0.f};
+						VectorAdd(modelmins, modelmaxs, ladderCenter);
+						VectorScale(ladderCenter, 0.5, ladderCenter);
+						VectorAdd(ladderCenter, pe->origin, ladderCenter);
 
-			return pe;
+						// Get 8 unit direction from player to ladder
+						Vector dir;
+						VectorSubtract(ladderCenter, pmove->origin, dir);
+						VectorNormalize(dir);
+						VectorScale(dir, 8.f, dir);
+
+						// Add dir onto the test point and check again
+						Vector test2;
+						VectorAdd(test, dir, test2);
+						if (pmove->PM_HullPointContents(hull, hull->firstclipnode, test2) != CONTENTS_EMPTY)
+						{
+							return pe;
+						}
+
+						// Subtract dir from the test point and check again
+						// BSVR start
+						// VectorAdd(test, dir, test2); - orignal
+						VectorSubtract(test, dir, test2);
+						// BSVR end
+						if (pmove->PM_HullPointContents(hull, hull->firstclipnode, test2) != CONTENTS_EMPTY)
+						{
+							return pe;
+						}
+					}
+					continue;
+				}
+				else
+				{
+					g_pLastLadder = pe;
+					return pe;
+				}
+			}
 		}
 	}
 
-	return NULL;
+	g_pLastLadder = nullptr;
+	return nullptr;
+}
+// BSVR end
+
+physent_t* PM_Ladder()
+{
+	// BSVR start
+	return PM_Ladder2();
+	// int i;
+	// physent_t* pe;
+	// hull_t* hull;
+	// int num;
+	// Vector test;
+
+	// for (i = 0; i < pmove->nummoveent; i++)
+	// {
+	// 	pe = &pmove->moveents[i];
+
+	// 	if (pe->model && (modtype_t)pmove->PM_GetModelType(pe->model) == mod_brush && pe->skin == CONTENTS_LADDER)
+	// 	{
+
+	// 		hull = (hull_t*)pmove->PM_HullForBsp(pe, test);
+	// 		num = hull->firstclipnode;
+
+	// 		// Offset the test point appropriately for this hull.
+	// 		VectorSubtract(pmove->origin, test, test);
+
+	// 		// Test the player's hull for intersection with this model
+	// 		if (pmove->PM_HullPointContents(hull, num, test) == CONTENTS_EMPTY)
+	// 			continue;
+
+	// 		return pe;
+	// 	}
+	// }
+
+	// return NULL;
+	// BSVR end
 }
 
 
@@ -2429,7 +2897,11 @@ void PM_Physics_Toss()
 	// add gravity
 	if (pmove->movetype != MOVETYPE_FLY &&
 		pmove->movetype != MOVETYPE_BOUNCEMISSILE &&
-		pmove->movetype != MOVETYPE_FLYMISSILE)
+		// BSVR start
+		// pmove->movetype != MOVETYPE_FLYMISSILE) - original
+		pmove->movetype != MOVETYPE_FLYMISSILE &&
+		(pmove->flags & FL_BARNACLED) == 0)
+		// BSVR end
 		PM_AddGravity();
 
 	// move origin
@@ -2530,12 +3002,238 @@ void PM_NoClip()
 	}
 	wishvel[2] += pmove->cmd.upmove;
 
-	VectorMA(pmove->origin, pmove->frametime, wishvel, pmove->origin);
+	// BSVR start
+	// VectorMA(pmove->origin, pmove->frametime, wishvel, pmove->origin);
+	// BSVR end
 
 	// Zero out the velocity so that we don't accumulate a huge downward velocity from
 	//  gravity, etc.
 	VectorClear(pmove->velocity);
+
+	// BSVR start
+	Vector wishend;
+	VectorMA(pmove->origin, pmove->frametime, wishvel, wishend);
+
+	VectorCopy(wishend, pmove->origin);
+	PM_CatagorizePosition();
+	// BSVR end
 }
+
+// BSVR start
+bool PM_TryUnstuck()
+{
+	// Trying to determine if a player can move while being stuck (move away from wall) - Max Makes Mods, 2018-04-01
+	// Updated and improved - Max Makes Mods, 2020-03-01
+
+	// the maximum distance we try to move a stuck player
+	constexpr const float VR_UNSTUCK_DISTANCE = 32.f;
+
+	// Don't unstuck dead players
+	if (0 != pmove->dead || pmove->deadflag != DEAD_NO)
+		return false;
+
+	// we aren't stuck (possible retry ducking)
+	if (pmove->PM_TestPlayerPosition(pmove->origin, nullptr) < 0)
+		return true;
+
+	// check if it's just a step
+	float oldz = pmove->origin[2];
+	pmove->origin[2] += pmove->movevars->stepsize;
+	if (pmove->PM_TestPlayerPosition(pmove->origin, nullptr) < 0)
+		return true;
+
+	// bruteforce our way out of this!
+	pmove->origin[2] = oldz;
+	int stuckent = pmove->PM_TestPlayerPosition(pmove->origin, nullptr);
+	bool foundend = false;
+	bool foundendinsideent = false;
+	Vector foundendoffset;
+	for (int i = 0; !foundend && i <= VR_UNSTUCK_DISTANCE; i++)
+	{
+		for (int x = -1; x <= 1; x++)
+		{
+			for (int y = -1; y <= 1; y++)
+			{
+				// go positive in z direction first (unstucking upwards is always better than downwards)
+				for (int z = 1; z >= -1; z--)
+				{
+					Vector testend;
+					Vector offset;
+					offset[0] = x * i;
+					offset[1] = y * i;
+					offset[2] = z * i;
+					VectorAdd(pmove->origin, offset, testend);
+					if (pmove->PM_TestPlayerPosition(testend, nullptr) == -1)
+					{
+						if (stuckent > 0 && VRGlobalIsPointInsideEnt(testend, pmove->physents[stuckent].info) && (!foundendinsideent || Length(offset) < Length(foundendoffset)))
+						{
+							VectorCopy(offset, foundendoffset);
+							foundendinsideent = true;
+						}
+						else if (!foundendinsideent && (!foundend || Length(offset) < Length(foundendoffset)))
+						{
+							VectorCopy(offset, foundendoffset);
+						}
+						foundend = true;
+					}
+				}
+			}
+		}
+	}
+
+	if (foundend)
+	{
+		// successfully unstucked
+		VectorAdd(pmove->origin, foundendoffset, pmove->origin);
+		return true;
+	}
+
+	// still stuck and already ducking, can't unstuck :(
+	if ((pmove->flags & FL_DUCKING) != 0 || pmove->usehull == 1)
+		return false;
+
+	// try ducking
+	pmove->flags |= FL_DUCKING;
+	pmove->usehull = 1;
+	for (int i = 0; i < 3; i++)
+	{
+		pmove->origin[i] -= (pmove->player_mins[1][i] - pmove->player_mins[0][i]);
+	}
+
+	// try again ducking
+	return PM_TryUnstuck();
+}
+// BSVR end
+
+// BSVR start
+/*
+====================
+PM_YesClip
+Moved from PM_Move() switch statement for MOVETYPE_WALK - Max Makes Mods, 2018-04-01
+====================
+*/
+void PM_YesClip(physent_t* pLadder)
+{
+	// No gravity in water - Max Makes Mods, 2018-02-11
+	if (IsInWaterAndIsGravityDisabled() || (pmove->flags & FL_BARNACLED) != 0)
+	{
+		pmove->velocity[2] = std::fmax(0.f, pmove->velocity[2]);
+	}
+
+	if (!PM_InWater() && (pmove->flags & FL_BARNACLED) == 0)
+	{
+		PM_AddCorrectGravity();
+	}
+
+	// If we are leaping out of the water, just update the counters.
+	if (0 != pmove->waterjumptime)
+	{
+		PM_WaterJump();
+		PM_FlyMove();
+
+		// Make sure waterlevel is set correctly
+		PM_CheckWater();
+		return;
+	}
+
+	// If we are swimming in the water, see if we are nudging against a place we can jump up out
+	//  of, and, if so, start out jump.  Otherwise, if we are not moving up, then reset jump timer to 0
+	if (pmove->waterlevel > 1)
+	{
+		if (pmove->waterlevel == 2)
+		{
+			PM_CheckWaterJump();
+		}
+
+		// If we are falling again, then we must not trying to jump out of water any more.
+		if (pmove->velocity[2] < 0 && 0 != pmove->waterjumptime)
+		{
+			pmove->waterjumptime = 0;
+		}
+
+		// Perform regular water movement
+		PM_WaterMove();
+
+		VectorSubtract(pmove->velocity, pmove->basevelocity, pmove->velocity);
+
+		// Get a final position
+		PM_CatagorizePosition();
+	}
+	else
+
+	// Not underwater
+	{
+		// Was jump button pressed?
+		if ((pmove->cmd.buttons & IN_JUMP) != 0)
+		{
+			if (!pLadder)
+			{
+				PM_Jump();
+			}
+		}
+		else
+		{
+			pmove->oldbuttons &= ~IN_JUMP;
+		}
+
+		// Fricion is handled before we add in any base velocity. That way, if we are on a conveyor,
+		//  we don't slow when standing still, relative to the conveyor.
+		if (pmove->onground != -1) // BSVR: on ground (upstream IsOnGround())
+		{
+			pmove->velocity[2] = 0.0;
+			PM_Friction();
+		}
+
+		// Make sure velocity is valid.
+		PM_CheckVelocity();
+
+		// Are we on ground now
+		if (pmove->onground != -1) // BSVR: on ground (upstream IsOnGround())
+		{
+			PM_WalkMove();
+		}
+		else
+		{
+			PM_AirMove(); // Take into account movement when in air.
+		}
+
+		// Set final flags.
+		PM_CatagorizePosition();
+
+		// Now pull the base velocity back out.
+		// Base velocity is set if you are on a moving object, like
+		//  a conveyor (or maybe another monster?)
+		VectorSubtract(pmove->velocity, pmove->basevelocity, pmove->velocity);
+
+		// Make sure velocity is valid.
+		PM_CheckVelocity();
+
+		// Add any remaining gravitational component.
+		if (!PM_InWater())
+		{
+			PM_FixupGravityVelocity();
+		}
+
+		// If we are on ground, no downward velocity.
+		if (pmove->onground != -1) // BSVR: on ground (upstream IsOnGround())
+		{
+			pmove->velocity[2] = 0;
+		}
+
+		// See if we landed on the ground with enough force to play
+		//  a landing sound.
+		PM_CheckFalling();
+	}
+
+	if (IsInWaterAndIsGravityDisabled() || (pmove->flags & FL_BARNACLED) != 0)
+	{
+		pmove->velocity[2] = std::fmax(0.f, pmove->velocity[2]);
+	}
+
+	// Did we enter or leave the water?
+	PM_PlayWaterSounds();
+}
+// BSVR end
 
 // Only allow bunny jumping up to 1.7x server / player maxspeed setting
 #define BUNNYJUMP_MAX_SPEED_FACTOR 1.7f
@@ -2692,15 +3390,29 @@ void PM_Jump()
 		// Adjust for super long jump module
 		// UNDONE -- note this should be based on forward angles, not current velocity.
 		if ((cansuperjump || canjumppackjump) &&
-			(pmove->cmd.buttons & IN_DUCK) != 0 &&
+			// BSVR start
+			// (pmove->cmd.buttons & IN_DUCK) != 0 && -- original
+			(pmove->cmd.buttons & (IN_DUCK | X_IN_VRDUCK)) != 0 &&
+			// BSVR end
 			(pmove->flDuckTime > 0) &&
-			Length(pmove->velocity) > 50)
+			// BSVR start
+			// Length(pmove->velocity) > 50) - original
+			pmove->velocity.Length2D() > 50)
+		// BSVR end
 		{
 			pmove->punchangle[0] = -5;
 
+			// BSVR start
+			pmove->velocity[2] = 0;
+			VectorNormalize(pmove->velocity);
+			// BSVR end
+
 			for (i = 0; i < 2; i++)
 			{
-				pmove->velocity[i] = pmove->forward[i] * PLAYER_LONGJUMP_SPEED * 1.6;
+				// BSVR start
+				// pmove->velocity[i] = pmove->forward[i] * PLAYER_LONGJUMP_SPEED * 1.6; - original
+				pmove->velocity[i] = pmove->velocity[i] * PLAYER_LONGJUMP_SPEED * 1.6;
+				// BSVR end
 			}
 
 			pmove->velocity[2] = sqrt(2 * 800 * 56.0);
@@ -2999,6 +3711,9 @@ void PM_CheckParamters()
 
 	PM_DropPunchAngle(pmove->punchangle);
 
+	// BSVR start
+	VectorCopy(pmove->cmd.viewangles, pmove->angles);
+#ifdef VR_SDK_ORIGINAL
 	// Take angles from command.
 	if (0 == pmove->dead)
 	{
@@ -3020,6 +3735,8 @@ void PM_CheckParamters()
 	{
 		pmove->view_ofs = VEC_DEAD_VIEW;
 	}
+#endif
+	// BSVR end
 
 	// Adjust client view angles to match values used on server.
 	if (pmove->angles[YAW] > 180.0f)
@@ -3056,105 +3773,9 @@ void PM_ReduceTimers()
 	}
 }
 
-/*
-=============
-PlayerMove
-
-Returns with origin, angles, and velocity modified in place.
-
-Numtouch and touchindex[] will be set if any of the physents
-were contacted during the move.
-=============
-*/
-void PM_PlayerMove(qboolean server)
+// BSVR start
+void PM_HandleMovement(physent_t* pLadder)
 {
-	physent_t* pLadder = NULL;
-
-	// Are we running server code?
-	pmove->server = server;
-
-	// Adjust speeds etc.
-	PM_CheckParamters();
-
-	// Assume we don't touch anything
-	pmove->numtouch = 0;
-
-	// # of msec to apply movement
-	pmove->frametime = pmove->cmd.msec * 0.001;
-
-	PM_ReduceTimers();
-
-	// Convert view angles to vectors
-	AngleVectors(pmove->angles, &pmove->forward, &pmove->right, &pmove->up);
-
-	// PM_ShowClipBox();
-
-	// Special handling for spectator and observers. (iuser1 is set if the player's in observer mode)
-	if (0 != pmove->spectator || pmove->iuser1 > 0)
-	{
-		PM_SpectatorMove();
-		PM_CatagorizePosition();
-		return;
-	}
-
-	// Always try and unstick us unless we are in NOCLIP mode
-	if (pmove->movetype != MOVETYPE_NOCLIP && pmove->movetype != MOVETYPE_NONE)
-	{
-		if (PM_CheckStuck())
-		{
-			// Let the user try to duck to get unstuck
-			PM_Duck();
-
-			if (PM_CheckStuck())
-			{
-				return; // Can't move, we're stuck
-			}
-		}
-	}
-
-	// Now that we are "unstuck", see where we are ( waterlevel and type, pmove->onground ).
-	PM_CatagorizePosition();
-
-	// Store off the starting water level
-	pmove->oldwaterlevel = pmove->waterlevel;
-
-	// If we are not on ground, store off how fast we are moving down
-	if (pmove->onground == -1)
-	{
-		pmove->flFallVelocity = -pmove->velocity[2];
-	}
-
-	g_onladder = false;
-	// Don't run ladder code if dead or on a train
-	if (0 == pmove->dead && (pmove->flags & FL_ONTRAIN) == 0)
-	{
-		pLadder = PM_Ladder();
-		if (pLadder)
-		{
-			g_onladder = true;
-		}
-	}
-
-	PM_UpdateStepSound();
-
-	PM_Duck();
-
-	// Don't run ladder code if dead or on a train
-	if (0 == pmove->dead && (pmove->flags & FL_ONTRAIN) == 0)
-	{
-		if (pLadder)
-		{
-			PM_LadderMove(pLadder);
-		}
-		else if (pmove->movetype != MOVETYPE_WALK &&
-				 pmove->movetype != MOVETYPE_NOCLIP)
-		{
-			// Clear ladder stuff unless player is noclipping
-			//  it will be set immediately again next frame if necessary
-			pmove->movetype = MOVETYPE_WALK;
-		}
-	}
-
 	// Handle movement
 	switch (pmove->movetype)
 	{
@@ -3163,10 +3784,6 @@ void PM_PlayerMove(qboolean server)
 		break;
 
 	case MOVETYPE_NONE:
-		break;
-
-	case MOVETYPE_NOCLIP:
-		PM_NoClip();
 		break;
 
 	case MOVETYPE_TOSS:
@@ -3199,126 +3816,294 @@ void PM_PlayerMove(qboolean server)
 		VectorSubtract(pmove->velocity, pmove->basevelocity, pmove->velocity);
 		break;
 
+	case MOVETYPE_NOCLIP: // In VR player movetype is always NOCLIP so doors, elevators etc don't crush us
 	case MOVETYPE_WALK:
-		if (!PM_InWater())
+		if (VRGlobalGetNoclipMode())
 		{
-			PM_AddCorrectGravity();
-		}
-
-		// If we are leaping out of the water, just update the counters.
-		if (0 != pmove->waterjumptime)
-		{
-			PM_WaterJump();
-			PM_FlyMove();
-
-			// Make sure waterlevel is set correctly
-			PM_CheckWater();
-			return;
-		}
-
-		// If we are swimming in the water, see if we are nudging against a place we can jump up out
-		//  of, and, if so, start out jump.  Otherwise, if we are not moving up, then reset jump timer to 0
-		if (pmove->waterlevel >= 2)
-		{
-			if (pmove->waterlevel == 2)
-			{
-				PM_CheckWaterJump();
-			}
-
-			// If we are falling again, then we must not trying to jump out of water any more.
-			if (pmove->velocity[2] < 0 && 0 != pmove->waterjumptime)
-			{
-				pmove->waterjumptime = 0;
-			}
-
-			// Was jump button pressed?
-			if ((pmove->cmd.buttons & IN_JUMP) != 0)
-			{
-				PM_Jump();
-			}
-			else
-			{
-				pmove->oldbuttons &= ~IN_JUMP;
-			}
-
-			// Perform regular water movement
-			PM_WaterMove();
-
-			VectorSubtract(pmove->velocity, pmove->basevelocity, pmove->velocity);
-
-			// Get a final position
-			PM_CatagorizePosition();
+			PM_NoClip();
 		}
 		else
-
-		// Not underwater
 		{
-			// Was jump button pressed?
-			if ((pmove->cmd.buttons & IN_JUMP) != 0)
+			PM_YesClip(pLadder); // Moved all the walking code in this switch-statement to its own method
+		}
+		break;
+	}
+}
+
+/*
+=============
+PlayerMove
+
+Returns with origin, angles, and velocity modified in place.
+
+Numtouch and touchindex[] will be set if any of the physents
+were contacted during the move.
+=============
+*/
+// BSVR end
+
+void PM_PlayerMove(qboolean server)
+{
+	physent_t* pLadder = NULL;
+
+	// Are we running server code?
+	pmove->server = server;
+
+	// Adjust speeds etc.
+	PM_CheckParamters();
+
+	// Assume we don't touch anything
+	pmove->numtouch = 0;
+
+	// # of msec to apply movement
+	pmove->frametime = pmove->cmd.msec * 0.001;
+
+	PM_ReduceTimers();
+
+	// Convert view angles to vectors
+	AngleVectors(pmove->angles, &pmove->forward, &pmove->right, &pmove->up);
+
+	// PM_ShowClipBox();
+
+	// Special handling for spectator and observers. (iuser1 is set if the player's in observer mode)
+	if (0 != pmove->spectator || pmove->iuser1 > 0)
+	{
+		PM_SpectatorMove();
+		PM_CatagorizePosition();
+		return;
+	}
+
+	// Always try and unstick us unless we are in NOCLIP mode
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
+	if (pmove->movetype != MOVETYPE_NOCLIP && pmove->movetype != MOVETYPE_NONE)
+	{
+		if (PM_CheckStuck())
+		{
+			// Let the user try to duck to get unstuck
+			PM_Duck();
+
+			if (PM_CheckStuck())
 			{
-				if (!pLadder)
+				return; // Can't move, we're stuck
+			}
+		}
+	}
+#endif
+	if (!VRGlobalGetNoclipMode() && pmove->movetype != MOVETYPE_NONE)
+	{
+		bool dontUnstuck = false;
+		int stuckent = pmove->PM_TestPlayerPosition(pmove->origin, nullptr);
+		if (stuckent > 0)
+		{
+			// Tell server dll that we got stuck in an entity - server dll can then determine if this entity should kill us or not
+			dontUnstuck = VRNotifyStuckEnt(pmove->player_index, pmove->physents[stuckent].info);
+		}
+		if (PM_CheckStuck() || stuckent >= 0)
+		{
+			// When we're stuck, move away if our move direction is going away from whatever we're stuck on
+			// (Only unstuck us on server, to not interfere with dontUnstuck, which is only set by server)
+			if ((0 != server || 0 != pmove->server) && !dontUnstuck)
+			{
+				if (!PM_TryUnstuck())
 				{
-					PM_Jump();
+					return;
 				}
 			}
 			else
 			{
-				pmove->oldbuttons &= ~IN_JUMP;
+				return;
 			}
+		}
+	}
+	//BSVR end
 
-			// Fricion is handled before we add in any base velocity. That way, if we are on a conveyor,
-			//  we don't slow when standing still, relative to the conveyor.
-			if (pmove->onground != -1)
+	// Now that we are "unstuck", see where we are ( waterlevel and type, pmove->onground ).
+	PM_CatagorizePosition();
+
+	// Store off the starting water level
+	pmove->oldwaterlevel = pmove->waterlevel;
+
+	// If we are not on ground, store off how fast we are moving down
+	if (pmove->onground == -1)
+	{
+		pmove->flFallVelocity = -pmove->velocity[2];
+	}
+
+	g_onladder = false;
+	// Don't run ladder code if dead or on a train
+	// BSVR start - added pmoveIgnoreLadders check
+	// if (0 == pmove->dead && (pmove->flags & FL_ONTRAIN) == 0) - original
+	if (0 == pmove->dead && (pmove->flags & FL_ONTRAIN) == 0 && !pmoveIgnoreLadders)
+	// BSVR end
+	{
+		pLadder = PM_Ladder();
+		if (pLadder)
+		{
+			g_onladder = true;
+		}
+	}
+
+	PM_UpdateStepSound();
+
+	PM_Duck();
+
+	// Don't run ladder code if dead or on a train
+	if (0 == pmove->dead && (pmove->flags & FL_ONTRAIN) == 0)
+	{
+		// BSVR start
+#ifdef VR_SDK_ORIGINAL
+		if (pLadder)
+		{
+			PM_LadderMove(pLadder);
+		}
+		else if (pmove->movetype != MOVETYPE_WALK &&
+				 pmove->movetype != MOVETYPE_NOCLIP)
+		{
+			// Clear ladder stuff unless player is noclipping
+			//  it will be set immediately again next frame if necessary
+			pmove->movetype = MOVETYPE_WALK;
+		}
+#endif
+		// New code
+		if (pLadder && !VRGlobalGetNoclipMode())
+		{
+			pmove->gravity = 0;
+			pmove->movetype = MOVETYPE_FLY;
+			PM_LadderMove(pLadder);
+		}
+		else
+		{
+			pmove->movetype = MOVETYPE_NOCLIP;
+		}
+		// BSVR end
+	}
+
+	// BSVR start
+	// Use-key slowdown is already applied via maxspeed in PM_CheckParamters (base SDK), don't apply it twice
+	// // Slow down, I'm pulling it! (a box maybe) but only when I'm standing on ground
+	// if (pmove->onground != -1 && (pmove->cmd.buttons & IN_USE))
+	// {
+	// 	VectorScale(pmove->velocity, 0.3, pmove->velocity);
+	// }
+	// Always calculate movement (on land) as if ducking, then afterwards unduck if possible or stay ducked if not possible (this essentially makes players autoduck if necessary)
+	// In water we don't do this, as it messes with waterjump
+	bool tryAutoDuck = VRIsAutoDuckingEnabled(pmove->player_index) && pmove->usehull == 0 && (pmove->flags & FL_DUCKING) == 0 && nullptr == pLadder && pmove->waterlevel == 0;
+
+	if (tryAutoDuck && pmove->onground != -1)
+	{
+		// same logic as in PM_CategorizePosition()
+		Vector point;
+		VectorCopy(pmove->origin, point);
+		point[2] -= 2.f;
+		auto tr = pmove->PM_PlayerTrace(pmove->origin, point, PM_NORMAL, -1);
+		// don't auto crouch if surface isn't horizontal
+		if (tr.fraction >= 1.f || tr.plane.normal[2] < 1.f)
+		{
+			tryAutoDuck = false;
+		}
+	}
+	if (tryAutoDuck)
+	{
+		// Backup original origin and velocity (velocity gets changed to add in gravity!)
+		Vector original_origin;
+		Vector original_velocity;
+		VectorCopy(pmove->origin, original_origin);
+		VectorCopy(pmove->velocity, original_velocity);
+
+		// Move standing up
+		PM_HandleMovement(pLadder);
+
+		// Backup standmove origin
+		Vector standmove_origin;
+		Vector standmove_velocity;
+		VectorCopy(pmove->origin, standmove_origin);
+		VectorCopy(pmove->velocity, standmove_velocity);
+
+		// Restore original origin and velocity
+		VectorCopy(original_origin, pmove->origin);
+		VectorCopy(original_velocity, pmove->velocity);
+		PM_CatagorizePosition();
+
+		// Set crouching
+		pmove->usehull = 1;
+		pmove->flags |= FL_DUCKING;
+		pmove->origin[2] = pmove->origin[2] + pmove->player_mins[0][2] - pmove->player_mins[1][2];
+
+		// Make sure we stay onground when switching to crouching
+		if (pmove->onground != -1) // upstream: IsOnGround()
+		{
+			PM_CatagorizePosition();
+			int tries = 0;
+			while (pmove->onground == -1 && tries < 20) // upstream: !IsOnGround()
 			{
-				pmove->velocity[2] = 0.0;
-				PM_Friction();
+				pmove->origin[2] -= 0.1f;
+				PM_CatagorizePosition();
+				tries++;
 			}
-
-			// Make sure velocity is valid.
-			PM_CheckVelocity();
-
-			// Are we on ground now
-			if (pmove->onground != -1)
+			// if we can't get properly back on ground, smth is wrong, and we cannot reliably do auto-crouch (steep ground or whatever), cancel and use standing movement
+			if (pmove->onground == -1) // upstream: !IsOnGround()
 			{
-				PM_WalkMove();
+				VectorCopy(standmove_origin, pmove->origin);
+				VectorCopy(standmove_velocity, pmove->velocity);
+				pmove->usehull = 0;
+				pmove->flags &= ~FL_DUCKING;
+				PM_CatagorizePosition();
+				return;
+			}
+		}
+
+		// Move crouching
+		PM_HandleMovement(pLadder);
+
+		// Backup duckmove origin
+		Vector duckmove_origin;
+		VectorCopy(pmove->origin, duckmove_origin);
+
+		// Get distance moved ducking and standing
+		Vector standmove_dist;
+		Vector duckmove_dist;
+		VectorSubtract(standmove_origin, original_origin, standmove_dist);
+		VectorSubtract(duckmove_origin, original_origin, duckmove_dist);
+
+		// Restore standing
+		pmove->usehull = 0;
+		pmove->flags &= ~FL_DUCKING;
+
+		// Use ducking if we walked 50% further ducking than standing (happens on entering something where we must duck)
+		if (duckmove_dist.Length2D() > standmove_dist.Length2D() * 1.5f)
+		{
+			// check if we can actually stand at the ducking origin!
+			Vector standing_ducking_origin;
+			VectorCopy(duckmove_origin, standing_ducking_origin);
+			standing_ducking_origin[2] = standing_ducking_origin[2] + pmove->player_mins[1][2] - pmove->player_mins[0][2];
+			if (pmove->PM_TestPlayerPosition(standing_ducking_origin, nullptr) < 0)
+			{
+				// use standing origin, if we can actually stand at the ducking origin!
+				VectorCopy(standmove_origin, pmove->origin);
+				VectorCopy(standmove_velocity, pmove->velocity);
 			}
 			else
 			{
-				PM_AirMove(); // Take into account movement when in air.
+				// ducking origin is further away, and we can't stand here, really use ducking origin and stay ducked
+				pmove->usehull = 1;
+				pmove->flags |= FL_DUCKING;
+				VectorCopy(duckmove_origin, pmove->origin);
 			}
-
-			// Set final flags.
-			PM_CatagorizePosition();
-
-			// Now pull the base velocity back out.
-			// Base velocity is set if you are on a moving object, like
-			//  a conveyor (or maybe another monster?)
-			VectorSubtract(pmove->velocity, pmove->basevelocity, pmove->velocity);
-
-			// Make sure velocity is valid.
-			PM_CheckVelocity();
-
-			// Add any remaining gravitational component.
-			if (!PM_InWater())
-			{
-				PM_FixupGravityVelocity();
-			}
-
-			// If we are on ground, no downward velocity.
-			if (pmove->onground != -1)
-			{
-				pmove->velocity[2] = 0;
-			}
-
-			// See if we landed on the ground with enough force to play
-			//  a landing sound.
-			PM_CheckFalling();
 		}
-
-		// Did we enter or leave the water?
-		PM_PlayWaterSounds();
-		break;
+		else // Use standing otherwise
+		{
+			VectorCopy(standmove_origin, pmove->origin);
+			VectorCopy(standmove_velocity, pmove->velocity);
+		}
 	}
+	else
+	{
+		PM_HandleMovement(pLadder);
+	}
+	// BSVR end
+
+	PM_CatagorizePosition();
 }
 
 void PM_CreateStuckTable()
@@ -3440,6 +4225,16 @@ and client.  This will ensure that prediction behaves appropriately.
 
 void PM_Move(struct playermove_s* ppmove, qboolean server)
 {
+	// BSVR start
+	if (VRIsPullingOnLedge(ppmove->player_index))
+		return;
+
+	if (VRGetLadderMode() == VR_LADDER_MODE_IMMERSIVE_ONLY && VRIsGrabbingLadder())
+	{
+		return;
+	}
+	// BSVR end
+
 	assert(pm_shared_initialized);
 
 	pmove = ppmove;
@@ -3456,7 +4251,10 @@ void PM_Move(struct playermove_s* ppmove, qboolean server)
 	}
 
 	// Reset friction after each movement so FrictionModifier Triggers work still.
-	if (pmove->movetype == MOVETYPE_WALK)
+	// BSVR start
+	// if (pmove->movetype == MOVETYPE_WALK)
+	if (pmove->movetype == MOVETYPE_WALK || pmove->movetype == MOVETYPE_NOCLIP)
+	// BSVR end
 	{
 		pmove->friction = 1.0f;
 	}
@@ -3485,6 +4283,7 @@ void PM_Init(struct playermove_s* ppmove)
 	assert(!pm_shared_initialized);
 
 	pmove = ppmove;
+
 
 	PM_CreateStuckTable();
 	PM_InitTextureTypes();
@@ -3522,3 +4321,11 @@ bool PM_GetHullBounds(int hullnumber, float* mins, float* maxs)
 
 	return false;
 }
+
+// BSVR start
+// Added, so server.dll can access bsp models (see UTIL_GetBSPModel in util.cpp) - Max Makes Mods, 2018-01-21
+struct playermove_s* PM_GetPlayerMove(void)
+{
+	return pmove;
+}
+// BSVR end
