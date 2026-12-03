@@ -99,4 +99,9 @@ void Game_AddObjects()
 {
 	if (pBeam || pBeam2)
 		UpdateBeams();
+
+	// BSVR start
+	extern void EV_UpdateDisplacerVRBeams();
+	EV_UpdateDisplacerVRBeams();
+	// BSVR end
 }

@@ -2101,6 +2101,54 @@ void EV_FireM249(event_args_t* args)
 		args->fparam1, args->fparam2);
 }
 
+// BSVR start
+// Opposing Force's displacer, shock roach and spore launcher effects use view model attachments 1-3, which VR models
+// give to the aim and the ammo HUD (only four attachments exist). For the local player their points are rebuilt from
+// the four VR attachments instead: x along muzzle_pos -> muzzle_pos2, y towards hud_pos (square to x), z = x cross y,
+// flipped to the side of hud_pos2 so the left-hand (mirrored) model gets mirrored points too.
+static Vector EV_VRViewModelPoint(const Vector& point)
+{
+	cl_entity_t* viewModel = gEngfuncs.GetViewModel();
+	Vector gunPos;
+	EV_GetGunPosition(gunPos);
+	if (viewModel == nullptr)
+		return gunPos;
+
+	const Vector origin = viewModel->attachment[0];
+	const Vector x = (viewModel->attachment[1] - origin).Normalize();
+	Vector y = viewModel->attachment[2] - origin;
+	y = (y - x * DotProduct(y, x)).Normalize();
+	Vector z = CrossProduct(x, y);
+	if (DotProduct(z, viewModel->attachment[3] - origin) < 0.f)
+		z = z * -1.f;
+
+	return origin + x * point.x + y * point.y + z * point.z;
+}
+
+// v_displacer.mdl's three reflectors (OP4 attachments 1-3), as posed in the first frame of spinup
+static const Vector DISPLACER_VR_REFLECTORS[3] = {{-1.51f, -1.41f, -3.14f}, {-1.51f, -0.71f, 2.88f}, {-1.58f, 3.77f, 2.30f}};
+// the spin-up beams: reflector 1 -> 2, 2 -> 1, 3 -> 2, as OP4 draws them (its fourth beam has no length)
+static const int DISPLACER_VR_BEAMS[3][2] = {{0, 1}, {1, 0}, {2, 1}};
+static BEAM* g_pDisplacerVRBeams[3];
+static float g_flDisplacerVRBeamsDie;
+
+// Keeps the spin-up beams on the gun while it moves (Game_AddObjects, every frame)
+void EV_UpdateDisplacerVRBeams()
+{
+	if (g_flDisplacerVRBeamsDie <= gEngfuncs.GetClientTime())
+		return;
+
+	for (size_t i = 0; i < std::size(g_pDisplacerVRBeams); ++i)
+	{
+		if (g_pDisplacerVRBeams[i] == nullptr)
+			continue;
+		g_pDisplacerVRBeams[i]->source = EV_VRViewModelPoint(DISPLACER_VR_REFLECTORS[DISPLACER_VR_BEAMS[i][0]]);
+		g_pDisplacerVRBeams[i]->target = EV_VRViewModelPoint(DISPLACER_VR_REFLECTORS[DISPLACER_VR_BEAMS[i][1]]);
+		g_pDisplacerVRBeams[i]->delta = g_pDisplacerVRBeams[i]->target - g_pDisplacerVRBeams[i]->source;
+	}
+}
+// BSVR end
+
 void EV_FireDisplacer(event_args_t* args)
 {
 	const auto mode = static_cast<DisplacerMode>(args->iparam1);
@@ -2109,6 +2157,25 @@ void EV_FireDisplacer(event_args_t* args)
 	{
 	case DisplacerMode::SPINNING_UP:
 	{
+		// BSVR start
+		if (EV_IsLocal(args->entindex))
+		{
+			const float life = 1.f;
+			for (size_t i = 0; i < std::size(g_pDisplacerVRBeams); ++i)
+			{
+				g_pDisplacerVRBeams[i] = gEngfuncs.pEfxAPI->R_BeamPoints(
+					EV_VRViewModelPoint(DISPLACER_VR_REFLECTORS[DISPLACER_VR_BEAMS[i][0]]),
+					EV_VRViewModelPoint(DISPLACER_VR_REFLECTORS[DISPLACER_VR_BEAMS[i][1]]),
+					gEngfuncs.pEventAPI->EV_FindModelIndex("sprites/lgtning.spr"),
+					life,
+					1, 60 * 0.01, 190 / 255.0, 30, 0, 10,
+					96 / 255.0, 128 / 255.0, 16 / 255.0);
+			}
+			g_flDisplacerVRBeamsDie = gEngfuncs.GetClientTime() + life;
+			break;
+		}
+		// BSVR end
+
 		int iAttach = 0;
 
 		int iStartAttach, iEndAttach;
@@ -2182,6 +2249,26 @@ void EV_FireShockRifle(event_args_t* args)
 		InterCept_EV_WeaponAnimation(SHOCKRIFLE_FIRE, 0);
 	// BSVR end
 
+	// BSVR start
+	if (EV_IsLocal(args->entindex))
+	{
+		// v_shock.mdl: from the roach's mouth (muzzle_pos) to its three claws (OP4 attachments 1-3), first frame of fire
+		static const Vector claws[3] = {{-3.51f, 5.91f, -10.37f}, {-1.73f, -22.31f, 8.30f}, {-1.27f, 3.21f, 8.19f}};
+		Vector mouth;
+		EV_GetGunPosition(mouth);
+		for (const Vector& claw : claws)
+		{
+			gEngfuncs.pEfxAPI->R_BeamPoints(
+				mouth, EV_VRViewModelPoint(claw),
+				gEngfuncs.pEventAPI->EV_FindModelIndex("sprites/lgtning.spr"),
+				0.08,
+				1, 75 * 0.01, 190 / 255.0, 30, 0, 10,
+				0, 253 / 255.0, 253 / 255.0);
+		}
+		return;
+	}
+	// BSVR end
+
 	for (size_t uiIndex = 0; uiIndex < 3; ++uiIndex)
 	{
 		gEngfuncs.pEfxAPI->R_BeamEnts(
@@ -2212,11 +2299,20 @@ void EV_FireSpore(event_args_t* args)
 
 		if (cl_entity_t* pViewModel = gEngfuncs.GetViewModel())
 		{
-			Vector vecSrc = pViewModel->attachment[1];
+			// BSVR start
+			// from the muzzle along the gun's aim: attachment 1 is muzzle_pos2 on VR models
+			// Vector vecSrc = pViewModel->attachment[1]; - original
+			Vector vecSrc;
+			EV_GetGunPosition(vecSrc);
+			// BSVR end
 
 			Vector forward;
 
-			AngleVectors(args->angles, forward, nullptr, nullptr);
+			// BSVR start
+			// AngleVectors(args->angles, forward, nullptr, nullptr); - original
+			Vector right, up, angles;
+			EV_GetGunAim(forward, right, up, angles);
+			// BSVR end
 
 			gEngfuncs.pEfxAPI->R_Sprite_Spray(
 				vecSrc, forward,
