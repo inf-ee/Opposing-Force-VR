@@ -4387,10 +4387,7 @@ void CBasePlayer::GiveNamedItem(const char* szName, int defaultAmmo)
 
 bool CBasePlayer::FlashlightIsOn()
 {
-	// BSVR start
-	// return FBitSet(pev->effects, EF_BRIGHTLIGHT); - original
-	return fFlashlightIsOn;
-	// BSVR end
+	return FBitSet(pev->effects, EF_BRIGHTLIGHT);
 }
 
 
@@ -4405,20 +4402,7 @@ void CBasePlayer::FlashlightTurnOn()
 	{
 		EMIT_SOUND_DYN(ENT(pev), CHAN_WEAPON, SOUND_FLASHLIGHT_ON, 1.0, ATTN_NORM, 0, PITCH_NORM);
 
-		// BSVR start
-		// SetBits(pev->effects, EF_BRIGHTLIGHT); - original
-		if (!hFlashLight)
-		{
-			hFlashLight = CBaseEntity::Create<CBaseEntity>("info_target", pev->origin, Vector());
-			hFlashLight->m_objectCaps = FCAP_DONT_SAVE;
-			SET_MODEL(hFlashLight->edict(), "sprites/black.spr");
-			UTIL_SetOrigin(hFlashLight->pev, pev->origin);
-			UTIL_SetSize(hFlashLight->pev, Vector(-4, -4, -4), Vector(4, 4, 4));
-			hFlashLight->pev->effects = EF_NODRAW;
-			hFlashLight->pev->rendermode = kRenderTransAlpha;
-		}
-		fFlashlightIsOn = true;
-		// BSVR end
+		SetBits(pev->effects, EF_BRIGHTLIGHT);
 
 		MESSAGE_BEGIN(MSG_ONE, gmsgFlashlight, NULL, pev);
 		WRITE_BYTE(1);
@@ -4433,22 +4417,7 @@ void CBasePlayer::FlashlightTurnOn()
 void CBasePlayer::FlashlightTurnOff()
 {
 	EMIT_SOUND_DYN(ENT(pev), CHAN_WEAPON, SOUND_FLASHLIGHT_OFF, 1.0, ATTN_NORM, 0, PITCH_NORM);
-
-	// BSVR start
-	// ClearBits(pev->effects, EF_BRIGHTLIGHT); - original
-	if (hFlashLight)
-	{
-		hFlashLight->pev->effects = EF_NODRAW;
-		UTIL_Remove(hFlashLight);
-		hFlashLight = nullptr;
-	}
-	if (hFlashlightMonster)
-	{
-		ClearBits(hFlashlightMonster->pev->effects, EF_DIMLIGHT);
-		hFlashlightMonster = nullptr;
-	}
-	fFlashlightIsOn = false;
-	// BSVR end
+	ClearBits(pev->effects, EF_BRIGHTLIGHT);
 	MESSAGE_BEGIN(MSG_ONE, gmsgFlashlight, NULL, pev);
 	WRITE_BYTE(0);
 	WRITE_BYTE(m_iFlashBattery);
@@ -6907,35 +6876,12 @@ void CBasePlayer::PlayVRWeaponMuzzleflash()
 
 void CBasePlayer::UpdateFlashlight()
 {
-	// always call GetFlashlightPose, as it sets/unsets hand model flashlight body on the appropriate controller(s)
-	Vector position;
-	Vector dir;
-	GetFlashlightPose(position, dir);
-
-	if (FlashlightIsOn())
+	// Opposing Force's flashlight is night vision: the engine lights up the area around the player (EF_BRIGHTLIGHT)
+	// and the client tints the view green (VRRenderer::SetNightVision). There is no flashlight in the hand, so
+	// Half-Life: VR's aimed flashlight (GetFlashlightPose, hFlashLight) is not used.
+	for (auto& controller : m_vrControllers)
 	{
-		if (hFlashlightMonster)
-		{
-			ClearBits(hFlashlightMonster->pev->effects, EF_DIMLIGHT);
-			hFlashlightMonster = nullptr;
-		}
-		if (hFlashLight)
-		{
-			TraceResult tr;
-			UTIL_TraceLine(position, dir * 8192., dont_ignore_monsters, edict(), &tr);
-			CBaseMonster* pFlashlightMonster = CBaseEntity::SafeInstance<CBaseMonster>(tr.pHit);
-			if (pFlashlightMonster != nullptr)
-			{
-				SetBits(pFlashlightMonster->pev->effects, EF_DIMLIGHT);
-				hFlashlightMonster = pFlashlightMonster;
-				hFlashLight->pev->effects = EF_NODRAW;
-			}
-			else
-			{
-				UTIL_SetOrigin(hFlashLight->pev, tr.vecEndPos - dir);
-				hFlashLight->pev->effects = EF_DIMLIGHT;
-			}
-		}
+		controller.second.SetHasFlashlight(false);
 	}
 }
 

@@ -136,6 +136,63 @@ void VRRenderer::DarkenScreen(float opacity)
 
 	HLVR_LockGLMatrices();
 }
+
+// Opposing Force draws an animated green noise sprite over the screen for night vision. A flickering image
+// glued to the eyes is uncomfortable in VR, so the view is tinted instead: everything is multiplied by
+// NightVisionTint, which makes it green, then NightVisionGlow is added, which lifts the dark parts.
+constexpr float NightVisionTint[3] = {0.35f, 1.f, 0.35f};
+constexpr float NightVisionGlow[3] = {0.02f, 0.12f, 0.02f};
+
+void VRRenderer::DrawNightVision()
+{
+	HLVR_UnlockGLMatrices();
+
+	glPushAttrib(GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_ENABLE_BIT | GL_POLYGON_BIT | GL_TEXTURE_BIT | GL_COLOR_BUFFER_BIT);
+
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_DEPTH_TEST);
+	glDepthFunc(GL_ALWAYS); // the depth test can't be disabled on Windows while the VR scene is drawn
+	glDepthMask(GL_FALSE);
+	glEnable(GL_BLEND);
+
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	auto drawQuad = []()
+	{
+		glBegin(GL_QUADS);
+		glVertex2f(-1.f, -1.f);
+		glVertex2f(1.f, -1.f);
+		glVertex2f(1.f, 1.f);
+		glVertex2f(-1.f, 1.f);
+		glEnd();
+	};
+
+	glBlendFunc(GL_DST_COLOR, GL_ZERO);
+	glColor4f(NightVisionTint[0], NightVisionTint[1], NightVisionTint[2], 1.f);
+	drawQuad();
+
+	glBlendFunc(GL_ONE, GL_ONE);
+	glColor4f(NightVisionGlow[0], NightVisionGlow[1], NightVisionGlow[2], 1.f);
+	drawQuad();
+
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+
+	glPopAttrib();
+
+	HLVR_LockGLMatrices();
+}
 // BSVR end
 
 void VRRenderer::RenderScreenOverlays()

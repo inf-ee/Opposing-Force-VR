@@ -53,6 +53,10 @@ public:
 	void RenderScreenOverlays();
 	void DrawScreenFade();
 	void DarkenScreen(float opacity);
+	void DrawNightVision();
+
+	// Night vision (Opposing Force's flashlight) tints the whole view green, set by the HUD
+	void SetNightVision(bool on) { m_nightVision = on; }
 
 	// Called by HUD draw code
 	void VRHUDDrawBegin(const VRHUDRenderType renderType);
@@ -107,6 +111,7 @@ private:
 
 	bool m_isInGame{false};
 	bool m_isInMenu{true};
+	bool m_nightVision{false};
 	// BSVR: m_wasMenuJustRendered removed, the menu is captured every frame it is open (see Frame)
 	unsigned int m_hlMenuTransparentTexture{0};
 	bool m_CalcRefdefWasCalled{false};

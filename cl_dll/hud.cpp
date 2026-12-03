@@ -898,6 +898,9 @@ float CHud::GetSensitivity()
 void CHud::setNightVisionState(bool state)
 {
 	mNightVisionState = state;
+	// BSVR start
+	gVRRenderer.SetNightVision(state);
+	// BSVR end
 }
 
 // BSVR start

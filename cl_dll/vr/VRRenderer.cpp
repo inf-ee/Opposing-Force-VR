@@ -379,6 +379,13 @@ void VRRenderer::RenderVRHandsAndHUDAndStuff()
 	}
 
 	// BSVR start
+	// Under the HUD, which stays readable
+	if (m_nightVision)
+	{
+		DrawNightVision();
+	}
+	// BSVR end
+	// BSVR start
 	// RenderHUDSprites(); - original, now skipped while a view entity controls the view (see above)
 	// and while the menu is open, the game doesn't update the HUD then
 	if (drawHandsAndHUD && !m_isInMenu)

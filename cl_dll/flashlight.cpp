@@ -163,7 +163,10 @@ bool CHudFlashlight::Draw(float flTime)
 		SPR_Set(m_hBeam, r, g, b);
 		SPR_DrawAdditive(0, x, y, m_prcBeam);
 
-		drawNightVision();
+		// BSVR start
+		// drawNightVision(); - original
+		// Here it would land on the flashlight icon at the controller; VRRenderer::DrawNightVision tints the view instead
+		// BSVR end
 	}
 
 	// draw the flashlight energy level
