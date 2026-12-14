@@ -43,6 +43,10 @@ public:
 	void PrepareVRScene(VRSceneMode sceneMode);
 	void FinishVRScene(float width, float height);
 
+	const Positions& GetPositions() const { return positions; }
+	unsigned int RenderWidth() const { return vrRenderWidth; }
+	unsigned int RenderHeight() const { return vrRenderHeight; }
+
 	unsigned int GetHLMenuTexture();
 	// The game's menu from GetHLMenuTexture() with its black background made transparent, 0 if that isn't possible
 	unsigned int UpdateHLMenuTransparentTexture();

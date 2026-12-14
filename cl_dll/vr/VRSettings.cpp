@@ -25,6 +25,8 @@ void VRSettings::Init()
 	CVAR_CREATE("vr_noclip", "0", 0);
 	CVAR_CREATE("vr_cheat_enable_healing_exploit", "0", 0);
 	CVAR_CREATE("vr_show_achievements", "0", 0);
+	// Development override in attachment coordinates (x y z radius).
+	CVAR_CREATE("vr_scope_lens", "", 0);
 
 	// VR Options dialog in the game's menu, opened by resource/GameMenu.res
 	gEngfuncs.pfnAddCommand("vr_options", VROptionsCommand);
@@ -105,6 +107,9 @@ void VRSettings::Init()
 	RegisterCVAR("vr_satchel_radio_scale", "1");
 	RegisterCVAR("vr_satchel_scale", "1");
 	RegisterCVAR("vr_semicheat_spinthingyspeed", "50");
+	RegisterCVAR("vr_scope", "1");
+	RegisterCVAR("vr_scope_fov", "6");
+	RegisterCVAR("vr_scope_resolution", "1024");
 	RegisterCVAR("vr_shotgun_scale", "1");
 	RegisterCVAR("vr_squeak_scale", "1");
 	RegisterCVAR("vr_teleport_attachment", "0");

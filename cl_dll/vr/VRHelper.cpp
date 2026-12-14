@@ -13,6 +13,7 @@
 #include "VRHelper.h"
 #include "VRTextureHelper.h"
 #include "VRRenderer.h"
+#include "VRScope.h"
 #include "vr_gl.h"
 #include "VRD3DTextures.h"
 #include "VRInput.h"
@@ -469,6 +470,7 @@ void VRHelper::Exit(const char* lpErrorMessage)
 // trips the tier0 worker-thread and filesystem_stdio "!m_bMounted" asserts on the 25th anniversary engine.
 void VRHelper::Shutdown()
 {
+	VR::Scope::Reset();
 	UninstallOpenGLInterceptor();
 
 	if (vrSystem != nullptr)

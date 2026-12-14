@@ -19,6 +19,7 @@
 
 // BSVR start
 #include "vr/VRRenderer.h"
+#include "vr/VRScope.h"
 // BSVR end
 #include "Exports.h"
 
@@ -54,6 +55,12 @@ Render any triangles with transparent rendermode needs here
 void DLLEXPORT HUD_DrawTransparentTriangles()
 {
 	//	RecClDrawTransparentTriangles();
+
+	// BSVR start
+	// ParticleMan advances physics when drawing.
+	if (VR::Scope::Rendering())
+		return;
+	// BSVR end
 
 	if (g_pParticleMan)
 		g_pParticleMan->Update();

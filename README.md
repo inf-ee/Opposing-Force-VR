@@ -27,6 +27,7 @@ This is a free, non-commercial community project. It is not affiliated with, end
 - **Weapon wheel** for picking weapons with your controller.
 - **The game's own menu in VR.** It floats in front of you over the paused game, and you point at it with your controller. No need to take the headset off.
 - **VR Options** inside that menu: hands, movement and comfort, body and height, gameplay, HUD and menu.
+- **Sniper scope** with a live view shared by both eyes. Under **VR Options → Gameplay**, you can change the field of view (default 6°), limit the resolution (default 1024 px), or turn the scope off. The scope replaces the laser dot on this weapon while enabled.
 - **Health and ammo on your controllers.**
 - **SD and HD weapon models**, following the game's own HD models option.
 - **One-click installer** that finds Steam and your games and sets everything up.

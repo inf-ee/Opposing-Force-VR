@@ -28,6 +28,7 @@
 #include "VRRandom.h"
 #include "VRSteamworksManager.h"
 #include "VRWeaponWheel.h"
+#include "VRScope.h"
 
 #include "vr_gl.h"
 
@@ -75,6 +76,7 @@ void VRRenderer::Init()
 
 void VRRenderer::VidInit()
 {
+	VR::Scope::Reset();
 }
 
 void VRRenderer::Frame()
@@ -197,6 +199,7 @@ void VRRenderer::CalcRefdef(struct ref_params_s* pparams)
 		// Unfortunately the OpenVR overlay menu ignores controller input when we render the game scene.
 		// (in fact controllers themselves aren't rendered at all)
 		// So when the menu is open, we hide the game (the user will see a skybox and the menu)
+		VR::Scope::Reset();
 		pparams->nextView = 0;
 		pparams->onlyClientDraw = 1;
 		m_fIsOnlyClientDraw = true;
@@ -217,10 +220,23 @@ void VRRenderer::CalcRefdef(struct ref_params_s* pparams)
 		}
 		// BSVR end
 
-		vrHelper->UpdatePositions(pparams->viewentity > pparams->maxclients ? pparams->viewentity : -1); // 100~200�s, sometimes spikes to 3000+�s(!)
+		const bool tracked = vrHelper->UpdatePositions(pparams->viewentity > pparams->maxclients ? pparams->viewentity : -1); // 100~200�s, sometimes spikes to 3000+�s(!)
 
 		VRTextureHelper::Instance().Init();
 		UpdateSkyboxForMap();
+
+		// View 3 runs before the eyes, using this frame's controller pose.
+		if (VR::Scope::Begin(*vrHelper, m_eyeMode, tracked && !m_isInMenu))
+		{
+			pparams->nextView = 3;
+			pparams->onlyClientDraw = 0;
+			m_fIsOnlyClientDraw = false;
+		}
+	}
+	else if (pparams->nextView == 3)
+	{
+		VR::Scope::Finish();
+		pparams->nextView = 0; // Start the first eye without polling again.
 	}
 
 	// skip second eye if m_eyeMode is not Both
@@ -284,6 +300,8 @@ void VRRenderer::CalcRefdef(struct ref_params_s* pparams)
 			VectorCopy(viewentity->origin, pparams->vieworg);
 		}
 	}
+
+	VR::Scope::ApplyView(pparams->vieworg, pparams->viewangles);
 
 	if (in_nextview == 0)
 	{
@@ -377,6 +395,9 @@ void VRRenderer::RenderVRHandsAndHUDAndStuff()
 	{
 		vrHelper->TestRenderControllerPositions();
 	}
+
+	if (drawHandsAndHUD && !m_isInMenu)
+		VR::Scope::Draw(*this);
 
 	// BSVR start
 	// Under the HUD, which stays readable
@@ -491,6 +512,7 @@ void VRRenderer::UpdateSkyboxForMap()
 	{
 		if (map->model != m_currentMapModel)
 		{
+			VR::Scope::Reset();
 			m_currentMapModel = map->model;
 			vrHelper->SetSkyboxFromMap(map->model->name);
 		}
