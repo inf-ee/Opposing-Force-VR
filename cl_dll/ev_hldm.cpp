@@ -2126,7 +2126,7 @@ static Vector EV_VRViewModelPoint(const Vector& point)
 }
 
 // v_displacer.mdl's three reflectors (OP4 attachments 1-3), as posed in the first frame of spinup
-static const Vector DISPLACER_VR_REFLECTORS[3] = {{-1.51f, -1.41f, -3.14f}, {-1.51f, -0.71f, 2.88f}, {-1.58f, 3.77f, 2.30f}};
+static const Vector DISPLACER_VR_REFLECTORS[3] = {{-1.51f, -1.47f, -3.11f}, {-1.51f, -0.65f, 2.90f}, {-1.58f, 3.82f, 2.23f}};
 // the spin-up beams: reflector 1 -> 2, 2 -> 1, 3 -> 2, as OP4 draws them (its fourth beam has no length)
 static const int DISPLACER_VR_BEAMS[3][2] = {{0, 1}, {1, 0}, {2, 1}};
 static BEAM* g_pDisplacerVRBeams[3];
@@ -2253,7 +2253,7 @@ void EV_FireShockRifle(event_args_t* args)
 	if (EV_IsLocal(args->entindex))
 	{
 		// v_shock.mdl: from the roach's mouth (muzzle_pos) to its three claws (OP4 attachments 1-3), first frame of fire
-		static const Vector claws[3] = {{-3.51f, 5.91f, -10.37f}, {-1.73f, -22.31f, 8.30f}, {-1.27f, 3.21f, 8.19f}};
+		static const Vector claws[3] = {{-3.51f, 10.27f, 6.07f}, {-1.73f, -7.95f, -22.43f}, {-1.27f, -8.24f, 3.08f}};
 		Vector mouth;
 		EV_GetGunPosition(mouth);
 		for (const Vector& claw : claws)
