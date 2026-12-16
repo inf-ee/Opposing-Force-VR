@@ -75,9 +75,23 @@ public:
 
 	void ToggleZoom();
 
+	// BSVR start
+	void ItemPostFrame() override;
+	void GetWeaponData(weapon_data_t& data) override;
+	void SetWeaponData(const weapon_data_t& data) override;
+
+	// The VR scope's magnification: high when true (vr/VRScope.cpp)
+	bool IsVRHighZoom() const { return m_bVRHighZoom; }
+	// BSVR end
+
 private:
 	unsigned short m_usSniper;
 
 	bool m_bReloading;
 	float m_flReloadStart;
+
+	// BSVR start
+	bool m_bVRHighZoom = false;
+	bool m_bVRZoomHeld = false;
+	// BSVR end
 };

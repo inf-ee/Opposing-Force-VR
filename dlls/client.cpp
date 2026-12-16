@@ -56,6 +56,7 @@ extern DLL_GLOBAL unsigned int g_ulModelIndexPlayer;
 extern DLL_GLOBAL bool g_fGameOver;
 extern DLL_GLOBAL int g_iSkillLevel;
 // BSVR start
+#include "weapons/CSniperRifle.h"
 #include "vr/VRPhysicsHelper.h"
 // #include "VRNetworkManager.h"
 #include "vr/VRShared.h"
@@ -2258,6 +2259,12 @@ void UpdateClientData(const edict_t* ent, int sendweapons, struct clientdata_s* 
 	}
 
 	cd->iuser4 = pl->m_iItems;
+
+	// BSVR start
+	// Client data still reaches the scope when weapon prediction is off.
+	const auto* sniper = dynamic_cast<const CSniperRifle*>(pl->m_pActiveItem);
+	cd->fuser1 = sniper && sniper->IsVRHighZoom() ? 1.f : 0.f;
+	// BSVR end
 
 #if defined(CLIENT_WEAPONS)
 	if (0 != sendweapons)

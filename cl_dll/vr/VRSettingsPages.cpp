@@ -160,8 +160,6 @@ std::vector<VRSettingItem> GameplayPage()
 			"vr_enable_aim_laser", {"Off", "On"}),
 		MakeCvarChoice("Sniper scope",
 			"vr_scope", {"Off", "On (default)"}),
-		MakeCvarStepper("Scope field of view",
-			"vr_scope_fov", 0.5f, 90.f, 0.5f, "\xC2\xB0"),
 		MakeCvarStepper("Max scope resolution",
 			"vr_scope_resolution", 256.f, 2048.f, 256.f, " px"),
 		MakeCvarChoice("Ladder climbing",

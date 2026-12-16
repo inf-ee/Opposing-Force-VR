@@ -108,7 +108,6 @@ void VRSettings::Init()
 	RegisterCVAR("vr_satchel_scale", "1");
 	RegisterCVAR("vr_semicheat_spinthingyspeed", "50");
 	RegisterCVAR("vr_scope", "1");
-	RegisterCVAR("vr_scope_fov", "6");
 	RegisterCVAR("vr_scope_resolution", "1024");
 	RegisterCVAR("vr_shotgun_scale", "1");
 	RegisterCVAR("vr_squeak_scale", "1");

@@ -27,6 +27,9 @@ TYPEDESCRIPTION CSniperRifle::m_SaveData[] =
 	{
 		DEFINE_FIELD(CSniperRifle, m_flReloadStart, FIELD_TIME),
 		DEFINE_FIELD(CSniperRifle, m_bReloading, FIELD_BOOLEAN),
+		// BSVR start
+		DEFINE_FIELD(CSniperRifle, m_bVRHighZoom, FIELD_BOOLEAN),
+		// BSVR end
 };
 
 IMPLEMENT_SAVERESTORE(CSniperRifle, CSniperRifle::BaseClass);
@@ -77,10 +80,16 @@ void CSniperRifle::Holster()
 {
 	m_fInReload = false; // cancel any reload in progress.
 
+	// BSVR start
+#ifdef VR_SDK_ORIGINAL
 	if (m_pPlayer->m_iFOV != 0)
 	{
 		SecondaryAttack();
 	}
+#else
+	m_bVRZoomHeld = false;
+#endif
+	// BSVR end
 
 	m_pPlayer->m_flNextAttack = UTIL_WeaponTimeBase() + 0.25;
 
@@ -171,7 +180,6 @@ void CSniperRifle::PrimaryAttack()
 void CSniperRifle::SecondaryAttack()
 {
 	// BSVR start
-	// No zoom in VR
 #ifdef VR_SDK_ORIGINAL
 	EMIT_SOUND_DYN(m_pPlayer->edict(), CHAN_ITEM, "weapons/sniper_zoom.wav", VOL_NORM, ATTN_NORM, 0, PITCH_NORM);
 
@@ -179,6 +187,13 @@ void CSniperRifle::SecondaryAttack()
 
 	//TODO: this doesn't really make sense
 	pev->nextthink = 0.1;
+
+	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.5;
+#else
+	// The VR scope switches between its two magnifications. The view's field of view (m_iFOV) is left alone.
+	EMIT_SOUND_DYN(m_pPlayer->edict(), CHAN_ITEM, "weapons/sniper_zoom.wav", VOL_NORM, ATTN_NORM, 0, PITCH_NORM);
+
+	m_bVRHighZoom = !m_bVRHighZoom;
 
 	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.5;
 #endif
@@ -256,6 +271,39 @@ void CSniperRifle::ToggleZoom()
 		m_pPlayer->m_iFOV = 0;
 	}
 }
+
+// BSVR start
+void CSniperRifle::ItemPostFrame()
+{
+	// The base class repeats secondary attacks after their cooldown. Only pass it a fresh zoom press.
+	const bool held = (m_pPlayer->pev->button & IN_ATTACK2) != 0;
+	if (held && (m_bVRZoomHeld || CVAR_GET_FLOAT("vr_scope") == 0.f))
+		m_pPlayer->pev->button &= ~IN_ATTACK2;
+	m_bVRZoomHeld = held;
+
+	BaseClass::ItemPostFrame();
+
+	if (held)
+		m_pPlayer->pev->button |= IN_ATTACK2;
+}
+
+// Replay the button state along with the magnification during client prediction.
+void CSniperRifle::GetWeaponData(weapon_data_t& data)
+{
+	BaseClass::GetWeaponData(data);
+
+	data.m_fInZoom = static_cast<int>(m_bVRHighZoom);
+	data.m_iWeaponState = static_cast<int>(m_bVRZoomHeld);
+}
+
+void CSniperRifle::SetWeaponData(const weapon_data_t& data)
+{
+	BaseClass::SetWeaponData(data);
+
+	m_bVRHighZoom = data.m_fInZoom != 0;
+	m_bVRZoomHeld = data.m_iWeaponState != 0;
+}
+// BSVR end
 
 class CSniperRifleAmmo : public CBasePlayerAmmo
 {

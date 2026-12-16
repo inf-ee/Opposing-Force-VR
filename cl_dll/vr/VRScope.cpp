@@ -21,6 +21,8 @@
 
 extern engine_studio_api_t IEngineStudio;
 void* GetOpenGLFuncAddress(const char* name);
+// The game's client weapon code (hl_weapons.cpp): the held weapon's scope is at its high magnification
+bool VRScopeHighZoom();
 
 namespace VR::Scope
 {
@@ -194,6 +196,8 @@ Matrix4 View(const Vector& origin, const Lens& lens)
 		-DotProduct(right, origin), -DotProduct(up, origin), DotProduct(forward, origin), 1.f);
 }
 
+void DrawReticle();
+
 // The optional view owns all its GL resources. It never uses the eye scene
 // stack or its fatal error path. Restore the bindings even on a failed setup.
 struct ScopeTarget
@@ -321,9 +325,12 @@ struct ScopeTarget
 		return true;
 	}
 
-	void Finish()
+	void Finish(bool drawReticle)
 	{
 		HLVR_UnlockGLMatrices();
+		if (drawReticle)
+			DrawReticle();
+
 		glMatrixMode(GL_MODELVIEW);
 		glPopMatrix();
 		glMatrixMode(GL_PROJECTION);
@@ -337,6 +344,7 @@ struct Model
 	const char* name;
 	Vector lens;
 	float radius;
+	float fov[2]; // degrees: normal, and high magnification (the secondary attack switches)
 };
 
 const Model* CurrentModel()
@@ -344,7 +352,7 @@ const Model* CurrentModel()
 	// Model-space offsets measured in the fxcoef.py attachment frame.
 	// Keep the disc just ahead of the rear glass and inside the bevel.
 	static const Model models[] = {
-		{"models/v_m40a1.mdl", {-25.48f, -1.35f, 1.24f}, 0.77f},
+		{"models/v_m40a1.mdl", {-25.48f, -1.35f, 1.24f}, 0.77f, {6.f, 2.5f}},
 	};
 	const auto& controller = Controller();
 	for (const auto& model : models)
@@ -507,42 +515,68 @@ void DrawLens(const Lens& lens, const ScopeTarget& target, int resolution)
 	}
 	glEnd();
 
-	if (textured)
+	glPopAttrib();
+}
+
+// The black edge and the crosshair go into the image, so the lens stays one polygon. Drawn on the lens,
+// on its plane, they z-fought with it at the edge.
+void DrawReticle()
+{
+	ClearGLErrors();
+	glPushAttrib(GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_ENABLE_BIT | GL_POLYGON_BIT | GL_TEXTURE_BIT | GL_COLOR_BUFFER_BIT | GL_LIGHTING_BIT);
+	if (glGetError() != GL_NO_ERROR)
+		return;
+
+	// Finish pops the scope matrices next. The projection stack may have no further slots.
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+
+	glDisable(GL_DEPTH_TEST);
+	glDepthMask(GL_FALSE);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_FOG);
+	glActiveTexture(GL_TEXTURE0 + 1);
+	glDisable(GL_TEXTURE_2D);
+	glActiveTexture(GL_TEXTURE0);
+	glDisable(GL_TEXTURE_2D);
+	glShadeModel(GL_SMOOTH);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	// The lens shows the circle inscribed in the viewport: fade to black from 75% of its radius,
+	// solid black outside it so filtering at the edge finds no scene pixels
+	auto ring = [](float inner, float outer, float innerAlpha)
 	{
-		glDisable(GL_TEXTURE_2D);
-		glDepthMask(GL_FALSE);
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-		// Studio rendering leaves GL_FLAT enabled. Keep the gradient and
-		// crosshair coplanar with the image in both eyes.
-		glShadeModel(GL_SMOOTH);
-		glEnable(GL_POLYGON_OFFSET_FILL);
-		glPolygonOffset(0.f, -1.f);
 		glBegin(GL_TRIANGLE_STRIP);
 		for (const auto& point : UnitCircle())
 		{
-			const Vector edge = offset(point);
-			glColor4f(0.f, 0.f, 0.f, 0.f);
-			glVertex3fv(center + edge * 0.75f);
+			glColor4f(0.f, 0.f, 0.f, innerAlpha);
+			glVertex2f(point.x * inner, point.y * inner);
 			glColor4f(0.f, 0.f, 0.f, 1.f);
-			glVertex3fv(center + edge);
+			glVertex2f(point.x * outer, point.y * outer);
 		}
 		glEnd();
+	};
+	ring(0.75f, 1.f, 0.f);
+	ring(1.f, 1.5f, 1.f);
 
-		auto bar = [&](const Vector& axis, const Vector& perpendicular)
-		{
-			const Vector halfWidth = perpendicular * 0.012f;
-			glVertex3fv(center - axis - halfWidth);
-			glVertex3fv(center + axis - halfWidth);
-			glVertex3fv(center + axis + halfWidth);
-			glVertex3fv(center - axis + halfWidth);
-		};
-		glColor4f(0.f, 0.f, 0.f, 1.f);
-		glBegin(GL_QUADS);
-		bar(right, up);
-		bar(up, right);
-		glEnd();
-	}
+	constexpr float HalfWidth = 0.012f;
+	glColor4f(0.f, 0.f, 0.f, 1.f);
+	glBegin(GL_QUADS);
+	glVertex2f(-1.f, -HalfWidth);
+	glVertex2f(1.f, -HalfWidth);
+	glVertex2f(1.f, HalfWidth);
+	glVertex2f(-1.f, HalfWidth);
+	glVertex2f(-HalfWidth, -1.f);
+	glVertex2f(HalfWidth, -1.f);
+	glVertex2f(HalfWidth, 1.f);
+	glVertex2f(-HalfWidth, 1.f);
+	glEnd();
+
 	glPopAttrib();
 }
 }
@@ -571,7 +605,7 @@ void Finish()
 		p.type = saved.type;
 	}
 	savedParticles.clear();
-	target.Finish();
+	target.Finish(true);
 	frameView.state = State::Ready;
 }
 
@@ -631,14 +665,13 @@ bool Begin(VRHelper& helper, VREyeMode eyes, bool playerView)
 	const float requested = CVAR_GET_FLOAT("vr_scope_resolution");
 	const int capacity = std::isfinite(requested) ? static_cast<int>(std::clamp(requested, 256.f, 2048.f)) : 1024;
 	frameView.resolution = static_cast<int>(std::clamp(std::ceil(diameter / 32.f) * 64.f, 256.f, static_cast<float>(capacity)));
-	const float requestedFov = CVAR_GET_FLOAT("vr_scope_fov");
-	const float fov = std::isfinite(requestedFov) ? std::clamp(requestedFov, 0.5f, 90.f) : 6.f;
+	const float fov = model->fov[VRScopeHighZoom() ? 1 : 0];
 	if (!target.Begin(capacity, frameView.resolution, Projection(fov), View(frame.origin, lens)))
 		return false;
 
 	if (!SaveParticles())
 	{
-		target.Finish();
+		target.Finish(false);
 		return false;
 	}
 	frameView.origin = frame.origin;

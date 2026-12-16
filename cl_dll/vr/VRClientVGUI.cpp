@@ -193,8 +193,7 @@ private:
 	static void SetValueText(Row& row, float value)
 	{
 		char text[64];
-		const int decimals = row.item.step * row.item.displayScale < 1.f ? 1 : 0;
-		snprintf(text, sizeof(text), "%.*f%s", decimals, value * row.item.displayScale + 0.f, row.item.suffix.c_str()); // + 0 turns -0 into 0
+		snprintf(text, sizeof(text), "%.0f%s", value * row.item.displayScale + 0.f, row.item.suffix.c_str()); // + 0 turns -0 into 0
 		row.value->SetText(ToWide(text).c_str());
 	}
 

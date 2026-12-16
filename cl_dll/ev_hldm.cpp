@@ -2253,7 +2253,7 @@ void EV_FireShockRifle(event_args_t* args)
 	if (EV_IsLocal(args->entindex))
 	{
 		// v_shock.mdl: from the roach's mouth (muzzle_pos) to its three claws (OP4 attachments 1-3), first frame of fire
-		static const Vector claws[3] = {{-3.51f, 10.27f, 6.07f}, {-1.73f, -7.95f, -22.43f}, {-1.27f, -8.24f, 3.08f}};
+		static const Vector claws[3] = {{-1.764f, 5.693f, 1.800f}, {-0.870f, -6.376f, -10.060f}, {-0.642f, -3.666f, 2.411f}};
 		Vector mouth;
 		EV_GetGunPosition(mouth);
 		for (const Vector& claw : claws)

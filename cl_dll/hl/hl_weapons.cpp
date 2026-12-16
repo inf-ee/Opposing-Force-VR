@@ -86,6 +86,14 @@ CDisplacer g_Displacer;
 CShockRifle g_ShockRifle;
 CSporeLauncher g_SporeLauncher;
 CSniperRifle g_SniperRifle;
+// BSVR start
+static bool g_VRScopeHighZoom = false;
+
+bool VRScopeHighZoom()
+{
+	return g_VRScopeHighZoom;
+}
+// BSVR end
 CKnife g_Knife;
 CPenguin g_Penguin;
 
@@ -1020,6 +1028,12 @@ void DLLEXPORT HUD_PostRunCmd(struct local_state_s* from, struct local_state_s* 
 	// All games can use FOV state
 	g_lastFOV = to->client.fov;
 	g_CurrentWeaponId = to->client.m_iId;
+
+	// BSVR start
+	// Without local prediction, use the server's magnification from UpdateClientData.
+	const bool predictingScope = cl_lw && 0 != cl_lw->value && GetLocalWeapon(from->client.m_iId) == &g_SniperRifle;
+	g_VRScopeHighZoom = predictingScope ? g_SniperRifle.IsVRHighZoom() : from->client.fuser1 != 0.f;
+	// BSVR end
 }
 
 bool UTIL_IsMultiplayer()
