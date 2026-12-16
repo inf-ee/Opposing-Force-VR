@@ -27,6 +27,7 @@
 #include "vr/DoOnDestruct.h"
 #include "vr/VRShared.h"
 #include "vr/VRRenderer.h"
+#include "vr/VRWeaponWheel.h"
 // BSVR end
 
 extern cvar_t* tfc_newmodels;
@@ -1613,7 +1614,7 @@ bool CStudioModelRenderer::DrawVREntity(
 	{
 		StudioSetupBones();
 
-		if (isController)
+		if (isController && !VR::WeaponWheel::GetPreview())
 		{
 			StudioDispatchVRSoundEvents(modelname, origin, mirrored);
 		}

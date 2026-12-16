@@ -11,6 +11,7 @@
 
 #include "VRRenderer.h"
 #include "VRHelper.h"
+#include "VRWeaponWheel.h"
 #include "VRTextureHelper.h"
 
 #include "com_model.h"
@@ -155,7 +156,8 @@ bool ShouldRenderHUD(const VRHUDRenderType hudRenderType)
 	{
 	case VRHUDRenderType::AMMO:
 	case VRHUDRenderType::AMMO_SECONDARY:
-		return CVAR_GET_FLOAT("vr_hud_ammo") != 0.f;
+		// The ammo belongs to the equipped item, which can differ from the preview.
+		return !VR::WeaponWheel::IsOpen() && CVAR_GET_FLOAT("vr_hud_ammo") != 0.f;
 	case VRHUDRenderType::HEALTH:
 	case VRHUDRenderType::BATTERY:
 		return CVAR_GET_FLOAT("vr_hud_health") != 0.f;

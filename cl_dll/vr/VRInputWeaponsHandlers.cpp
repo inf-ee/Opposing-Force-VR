@@ -3,6 +3,7 @@
 
 #include "hud.h"
 #include "cl_util.h"
+#include "ammohistory.h"
 #include "openvr/openvr.h"
 #include "VRInput.h"
 
@@ -49,7 +50,9 @@ namespace Input
 {
 void Weapons::HandleFire(const vr::InputDigitalActionData_t& data, const std::string& action)
 {
-	g_vrInput.SetFiring(g_vrInput.GetRole(data.activeOrigin), data.bActive && data.bState);
+	const auto role = g_vrInput.GetRole(data.activeOrigin);
+	if (data.bChanged || !data.bState || !data.bActive)
+		g_vrInput.SetFiring(role, data.bActive && data.bState && !WeaponWheel::IsOpen());
 
 	// BSVR start
 	// When SteamVR takes the input (dashboard), the release comes as inactive with no controller, so the hand
@@ -61,7 +64,7 @@ void Weapons::HandleFire(const vr::InputDigitalActionData_t& data, const std::st
 	}
 	// BSVR end
 
-	if (!g_vrInput.IsWeapon(g_vrInput.GetRole(data.activeOrigin)))
+	if (!g_vrInput.IsWeapon(role) || (WeaponWheel::IsOpen() && data.bState))
 		return;
 
 	if (data.bChanged)
@@ -88,7 +91,7 @@ void Weapons::HandleAltFire(const vr::InputDigitalActionData_t& data, const std:
 	}
 	// BSVR end
 
-	if (!g_vrInput.IsWeapon(g_vrInput.GetRole(data.activeOrigin)))
+	if (!g_vrInput.IsWeapon(g_vrInput.GetRole(data.activeOrigin)) || (WeaponWheel::IsOpen() && data.bState))
 		return;
 
 	if (data.bChanged)
@@ -147,10 +150,7 @@ void Weapons::HandleNext(const vr::InputDigitalActionData_t& data, const std::st
 	{
 		if (gHUD.m_Ammo.IsCurrentWeaponLastWeapon())
 		{
-			// Select hand when current weapon is last weapon
-			ServerCmd("weapon_barehand");
-			PlaySound("common/wpn_select.wav", 1);
-			gHUD.m_Ammo.m_pWeapon = nullptr;
+			HolsterWeapon();
 		}
 		else
 		{
@@ -167,10 +167,7 @@ void Weapons::HandlePrevious(const vr::InputDigitalActionData_t& data, const std
 	{
 		if (gHUD.m_Ammo.IsCurrentWeaponFirstWeapon())
 		{
-			// Select hand when current weapon is first weapon
-			ServerCmd("weapon_barehand");
-			PlaySound("common/wpn_select.wav", 1);
-			gHUD.m_Ammo.m_pWeapon = nullptr;
+			HolsterWeapon();
 		}
 		else
 		{
@@ -191,22 +188,55 @@ void Weapons::HandleSelect(const vr::InputDigitalActionData_t& data, const std::
 		return;
 	}
 
-	// Hold to show the weapon selection wheel
 	if (data.bActive && data.bChanged)
+		WeaponWheel::SetButton(data.bState);
+}
+
+void Weapons::UpdateSelection(vr::TrackedDeviceIndex_t controller, const Positions& positions)
+{
+	// All actions have been polled. Stop both attacks even if the trigger
+	// was pressed earlier in the same frame. A fresh press is needed afterwards.
+	const bool wasOpen = WeaponWheel::IsOpen();
+	const auto selection = WeaponWheel::Update(controller, positions);
+	if (!wasOpen && WeaponWheel::IsOpen())
 	{
-		if (data.bState)
-		{
-			WeaponWheel::Open();
-		}
-		else
-		{
-			const WeaponWheel::Selection selection = WeaponWheel::CloseAndGetSelection();
-			if (selection.holster)
-				HolsterWeapon();
-			else if (selection.weapon)
-				SelectWeapon(selection.weapon);
-		}
+		EngineClientCmd("-attack");
+		EngineClientCmd("-attack2");
+		g_vrInput.SetFiring(CVAR_GET_FLOAT("vr_lefthand_mode") != 0.f ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand, false);
 	}
+
+	using Action = WeaponWheel::Selection::Action;
+	switch (selection.action)
+	{
+	case Action::QuickSwap:
+		if (!gHUD.m_Ammo.m_pWeapon)
+		{
+			if (!g_pHolsteredWeapon)
+			{
+				// After loading a save, only the server knows the last item.
+				ServerCmd("lastinv");
+				break;
+			}
+			if (g_pHolsteredWeapon->iId <= 0 || !gHUD.HasWeapon(g_pHolsteredWeapon->iId) || !gWR.HasAmmo(g_pHolsteredWeapon))
+				return;
+			SelectWeapon(g_pHolsteredWeapon);
+			break;
+		}
+		[[fallthrough]];
+	case Action::Holster:
+		if (!gHUD.m_Ammo.m_pWeapon)
+			return;
+		HolsterWeapon();
+		break;
+	case Action::Equip:
+		if (selection.weapon == gHUD.m_Ammo.m_pWeapon)
+			return;
+		SelectWeapon(selection.weapon);
+		break;
+	case Action::Cancel:
+		return;
+	}
+	g_vrInput.WheelFeedback(true);
 }
 } // namespace Input
 } // namespace VR

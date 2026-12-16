@@ -5,6 +5,8 @@
 
 #include "openvr/openvr.h"
 
+class Positions;
+
 namespace VR
 {
 namespace Input
@@ -29,6 +31,7 @@ public:
 	static void HandleReload(const vr::InputDigitalActionData_t& data, const std::string& action);
 	static void HandleNext(const vr::InputDigitalActionData_t& data, const std::string& action);
 	static void HandlePrevious(const vr::InputDigitalActionData_t& data, const std::string& action);
+	static void UpdateSelection(vr::TrackedDeviceIndex_t controller, const Positions& positions);
 	static void HandleSelect(const vr::InputDigitalActionData_t& data, const std::string& action);
 	static void HandleHolster(const vr::InputDigitalActionData_t& data, const std::string& action);
 };

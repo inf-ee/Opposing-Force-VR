@@ -18,6 +18,8 @@
 #define MAXSTUDIOBONES 128
 #endif
 
+class Vector;
+
 class VRInput
 {
 public:
@@ -98,11 +100,13 @@ public:
 	enum class FeedbackType
 	{
 		RECOIL,
+		WHEEL,
 		EARTHQUAKE,
 		WATERSPLASH,
 		DAMAGE
 	};
 
+	void WheelFeedback(bool confirmed);
 	void SetFingerSkeletalData(vr::ETrackedControllerRole controllerRole, const float fingerCurl[vr::VRFinger_Count], const vr::VRBoneTransform_t* bones, bool hasFingers, bool hasBones);
 	bool HasFingerDataForHand(vr::ETrackedControllerRole controllerRole, float fingerCurl[5]) const;
 	bool HasSkeletalDataForHand(vr::ETrackedControllerRole controllerRole, VRQuaternion* bone_quaternions, Vector* bone_positions) const;

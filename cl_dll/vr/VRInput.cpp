@@ -317,6 +317,12 @@ bool VRInput::RegisterFeedback(const std::string& actionSet, const std::string& 
 	}
 }
 
+void VRInput::WheelFeedback(bool confirmed)
+{
+	// A light tick while moving between cells and a firmer pulse on selection.
+	FireFeedback(FeedbackType::WHEEL, confirmed ? 0.045f : 0.018f, 90.f, confirmed ? 0.45f : 0.22f);
+}
+
 void VRInput::FireFeedbacks()
 {
 	extern playermove_t* pmove;
@@ -368,6 +374,7 @@ void VRInput::FireFeedback(FeedbackType feedback, float durationInSeconds, float
 	const char* hand = nullptr;
 	switch (feedback)
 	{
+	case FeedbackType::WHEEL:
 	case FeedbackType::RECOIL:
 		// The weapon hand, read every time: vr_lefthand_mode can change at any moment
 		hand = (CVAR_GET_FLOAT("vr_lefthand_mode") != 0.f) ? "/user/hand/left" : "/user/hand/right";
@@ -409,9 +416,10 @@ void VRInput::HandleInput(bool isInGame, bool isInMenu)
 		}
 	}
 
-	bool thething = !actionSets.empty() && UpdateActionStates(activeActionSets);
-
-	if (thething)
+	const bool updated = !actionSets.empty() && UpdateActionStates(activeActionSets);
+	if (!updated)
+		VR::WeaponWheel::Close();
+	else
 	{
 		for (auto& actionSet : actionSets)
 		{
@@ -426,8 +434,6 @@ void VRInput::HandleInput(bool isInGame, bool isInMenu)
 	{
 		ForceWindowToForeground();
 	}
-
-	VR::WeaponWheel::Update();
 
 	FireFeedbacks();
 }

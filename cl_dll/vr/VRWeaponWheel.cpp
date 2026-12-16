@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <tuple>
@@ -18,87 +19,96 @@
 #include "VRTextureHelper.h"
 #include "vr_gl.h"
 
-extern cl_entity_t* SaveGetLocalPlayer();
-
 namespace
 {
 // The wheel is a honeycomb of flat-top hexagons, like in the HL2 VR mod. The empty hand (holster) is in the
-// center. Six spokes of weapons go out from it in the directions of 12, 2, 4, 6, 8 and 10 o'clock, in a
-// straight line of hexagons, the first weapon of a spoke is next to the center.
+// center. Six spokes of weapons go out from it in the directions of 12, 2, 4, 6, 8 and 10 o'clock, with up to three
+// cells along each spoke and two more beside the tip.
 constexpr int NUM_SPOKES = 6;
 constexpr int SPOKE_LENGTH = 5;
 constexpr int MAX_CELLS = 1 + NUM_SPOKES * SPOKE_LENGTH;
 
-// Weapon ids, the same as WEAPON_* in dlls/weapons.h (not included, it needs the server headers).
-// Ids work for any alias of the weapon entity, the weapon name the client gets is the classname the map used.
-constexpr int ID_CROWBAR = 1;
-constexpr int ID_GLOCK = 2;
-constexpr int ID_PYTHON = 3;
-constexpr int ID_MP5 = 4;
-constexpr int ID_CROSSBOW = 6;
-constexpr int ID_SHOTGUN = 7;
-constexpr int ID_RPG = 8;
-constexpr int ID_GAUSS = 9;
-constexpr int ID_EGON = 10;
-constexpr int ID_HORNETGUN = 11;
-constexpr int ID_HANDGRENADE = 12;
-constexpr int ID_TRIPMINE = 13;
-constexpr int ID_SATCHEL = 14;
-constexpr int ID_SNARK = 15;
-// Opposing Force
-constexpr int ID_GRAPPLE = 16;
-constexpr int ID_EAGLE = 17;
-constexpr int ID_PIPEWRENCH = 18;
-constexpr int ID_M249 = 19;
-constexpr int ID_DISPLACER = 20;
-constexpr int ID_SHOCKRIFLE = 21;
-constexpr int ID_SPORELAUNCHER = 22;
-constexpr int ID_SNIPERRIFLE = 23;
-constexpr int ID_KNIFE = 24;
-constexpr int ID_PENGUIN = 25;
-
-// Weapons of each spoke from the center outwards, 0 is unused. Only the weapons the player has are drawn,
-// one after the other without gaps, so the spoke grows as weapons are picked up. Weapons that don't exist
-// in the game (like the crossbow in Blue Shift, or the Opposing Force weapons in Half-Life) never show up.
-constexpr int SPOKES[NUM_SPOKES][SPOKE_LENGTH] = {
-	{ID_GLOCK, ID_PYTHON, ID_EAGLE, 0, 0},								   // 12 o'clock: handguns
-	{ID_MP5, ID_SHOTGUN, ID_CROSSBOW, ID_SNIPERRIFLE, 0},				   // 2 o'clock: long guns
-	{ID_M249, ID_RPG, ID_GAUSS, ID_EGON, ID_DISPLACER},					   // 4 o'clock: heavy
-	{ID_CROWBAR, ID_PIPEWRENCH, ID_KNIFE, ID_GRAPPLE, 0},				   // 6 o'clock: melee
-	{ID_SNARK, ID_PENGUIN, ID_HORNETGUN, ID_SHOCKRIFLE, ID_SPORELAUNCHER}, // 8 o'clock: alien
-	{ID_HANDGRENADE, ID_SATCHEL, ID_TRIPMINE, 0, 0},					   // 10 o'clock: explosives
+// Match the WeaponId values in cdll_dll.h. The map can use several classnames
+// for the same item, and the base games do not declare the expansion IDs.
+struct WheelItem
+{
+	int id;
+	const char* model; // models/v_<model>.mdl
+	int idle = 0;
 };
 
-// All sizes are in HL units (37.5 units per meter). Scales the whole wheel: hexagons, icons, outlines and
-// the distance at which the hand points at a hexagon.
+constexpr WheelItem Hand{0, "hand"};
+constexpr WheelItem Crowbar{1, "crowbar"};
+constexpr WheelItem Glock{2, "9mmhandgun"};
+constexpr WheelItem Python{3, "357"};
+constexpr WheelItem MP5{4, "9mmar"};
+constexpr WheelItem Crossbow{6, "crossbow"};
+constexpr WheelItem Shotgun{7, "shotgun"};
+constexpr WheelItem RPG{8, "rpg"};
+constexpr WheelItem Gauss{9, "gauss"};
+constexpr WheelItem Egon{10, "egon"};
+constexpr WheelItem HornetGun{11, "hgun"};
+constexpr WheelItem Grenade{12, "grenade"};
+constexpr WheelItem Tripmine{13, "tripmine"};
+constexpr WheelItem Satchel{14, "satchel"};
+constexpr WheelItem Snark{15, "squeak"};
+constexpr WheelItem Grapple{16, "bgrap"};
+constexpr WheelItem Eagle{17, "desert_eagle"};
+constexpr WheelItem PipeWrench{18, "pipe_wrench"};
+constexpr WheelItem M249{19, "saw"};
+constexpr WheelItem Displacer{20, "displacer"};
+constexpr WheelItem ShockRifle{21, "shock"};
+constexpr WheelItem SporeLauncher{22, "spore_launcher"};
+constexpr WheelItem SniperRifle{23, "m40a1", 1}; // sequence zero is draw
+constexpr WheelItem Knife{24, "knife"};
+constexpr WheelItem Penguin{25, "penguin"};
+
+// Each spoke grows from the center, skipping unowned items without leaving gaps.
+constexpr WheelItem SPOKES[NUM_SPOKES][SPOKE_LENGTH] = {
+	{Glock, Python, Eagle},									// 12 o'clock
+	{MP5, Shotgun, Crossbow, SniperRifle},					// 2 o'clock
+	{M249, RPG, Gauss, Egon, Displacer},					// 4 o'clock
+	{Crowbar, PipeWrench, Knife, Grapple},					// 6 o'clock
+	{Snark, Penguin, HornetGun, ShockRifle, SporeLauncher}, // 8 o'clock
+	{Grenade, Satchel, Tripmine},							// 10 o'clock
+};
+
+// Work in tracking space at 37.5 units per metre, independent of world size and Z stretch.
+constexpr float UNITS_PER_METER = 37.5f;
 constexpr float WHEEL_SCALE = 1.f;
 
 constexpr float SQRT3 = 1.7320508f;
 
 constexpr float HEX_PITCH = 3.f * WHEEL_SCALE; // distance between the centers of neighbouring hexagons, about 8 cm
-constexpr float HEX_GAP = 0.2f * WHEEL_SCALE;  // space between the outlines of neighbours
+constexpr float HEX_GAP = 0.5f * WHEEL_SCALE;  // space between the outlines of neighbours
 constexpr float HEX_INRADIUS = HEX_PITCH / 2.f - HEX_GAP / 2.f;
 constexpr float HEX_RADIUS = HEX_INRADIUS * 2.f / SQRT3; // corner distance, flat-top hexagon
 constexpr float HEX_POINT_RADIUS = HEX_PITCH * 0.55f;	 // how close the hand has to be to a hexagon's center to point at it
 
-constexpr float WHEEL_DISTANCE = 3.f; // how far the wheel plane is in front of the hand, about 8 cm at the default world scale
-constexpr float WHEEL_HOVER_HAPTIC_INTENSITY = 0.3f;
+constexpr float HEX_EXIT_RADIUS = HEX_PITCH * 0.61f;
+constexpr float HOVER_MARGIN = HEX_PITCH * 0.1f;
+constexpr float CURSOR_RADIUS = HEX_PITCH * 0.055f;
+constexpr int CURSOR_SEGMENTS = 24;
 
-// Hexagon fill in the HUD color: a barely visible tint, and for the hovered one a gradient from the center to the edges
-constexpr float TILE_TINT_ALPHA = 0.12f;
-constexpr float HOVER_CENTER_ALPHA = 0.6f;
-constexpr float HOVER_EDGE_ALPHA = 0.1f;
+constexpr float WHEEL_DISTANCE = 3.f; // 8 cm in front of the hand
+constexpr float QUICK_SWAP_SECONDS = 0.22f;
 
-// Hexagon outline
+// The idle cells are lit at the edges. On hover the light moves to the center.
+constexpr float TILE_EDGE_ALPHA = 0.24f;
+constexpr float HOVER_CENTER_ALPHA = 0.55f;
+constexpr float SHADOW_ALPHA = 0.55f;
 constexpr float OUTLINE_THICKNESS = 0.1f * WHEEL_SCALE;
 constexpr float OUTLINE_HOVER_THICKNESS = 0.15f * WHEEL_SCALE;
-constexpr float OUTLINE_COLOR_SCALE = 0.8f;
-constexpr float OUTLINE_HOVER_COLOR_SCALE = 1.f;
+constexpr float OUTLINE_ALPHA = 0.75f;
+constexpr float OUTLINE_FEATHER = 0.09f * WHEEL_SCALE;
+constexpr float HOVER_BRIGHTNESS = 1.4f;
+constexpr int TILE_TEXTURE_SIZE = 256;
+constexpr float TILE_EXTENT = HEX_RADIUS + 2.f * OUTLINE_FEATHER;
 
-// Weapon icons are 170x45 sprite rects, this is how many HL units one sprite pixel covers
-constexpr float ICON_UNITS_PER_PIXEL = 2.8f / 170.f * WHEEL_SCALE;
-constexpr int ICON_INACTIVE_BRIGHTNESS = 192; // same as the HL weapon list
-constexpr int EMPTY_BRIGHTNESS = 128;		  // weapons without ammo, same as the HL weapon list
+// Fit the visible artwork inside the widest part of the hexagon.
+constexpr float ICON_WIDTH = HEX_RADIUS * 1.52f;
+constexpr float ICON_HEIGHT = HEX_INRADIUS * 0.8f;
+constexpr float ICON_BRIGHTNESS = 0.82f;
 
 // Pixels below this brightness count as empty when looking for the visible part of an icon
 constexpr int ICON_VISIBLE_THRESHOLD = 40;
@@ -106,6 +116,7 @@ constexpr int ICON_VISIBLE_THRESHOLD = 40;
 // The HUD sheets have no alpha, their background is dark grey (about 21-29) with scanlines.
 // Brightness up to this value is treated as transparent, the rest is scaled to 0..1 alpha.
 constexpr int ICON_BACKGROUND_FLOOR = 30;
+constexpr int ICON_WHITE_POINT = 190; // keep the fainter outlines legible after downsampling
 
 constexpr float PI = 3.14159265358979f;
 
@@ -115,29 +126,36 @@ struct Cell
 	float x, y;		// offset from the center of the wheel, in the wheel plane
 	WEAPON* weapon; // null for the empty hand in the center
 	bool empty;		// the player has the weapon but no ammo for it, it can't be selected
+	const WheelItem* item;
 };
 
 // No cell is hovered
 constexpr int CELL_NONE = -1;
 
-// Hover key of the cell the hand points at: the weapon id, HOVER_HAND for the empty hand, HOVER_NONE for none.
-// Weapon ids start at 1, so they don't clash with HOVER_HAND.
-constexpr int HOVER_NONE = -1;
-constexpr int HOVER_HAND = 0;
+enum class Phase
+{
+	Closed,
+	Opening,
+	Open,
+	Releasing
+};
 
 struct WheelState
 {
-	bool isOpen = false;
-	int lastHover = HOVER_NONE;
+	Phase phase = Phase::Closed;
+	float openedAt = 0.f;
+	ControllerModelData preview{};
 	bool leftCenter = false; // the hand has been somewhere else than the center since the wheel opened
 
-	// The hexagons and the one the hand points at, refreshed once per frame
+	// Keep the layout fixed until release, even if the inventory changes.
+	float cursorX = 0.f;
+	float cursorY = 0.f;
 	Cell cells[MAX_CELLS];
 	int cellCount = 0;
 	int hovered = CELL_NONE;
 
-	// Fixed when the wheel is opened: relative to the player's feet and without the world yaw (turning, trains),
-	// the same room space the hands are tracked in, so the wheel moves with the player on elevators and trains
+	// OpenVR tracking space, expressed in HL axes (x, -z, y).
+	unsigned int controller = vr::k_unTrackedDeviceIndexInvalid;
 	Vector roomCenter;
 	Vector roomRight;
 	Vector roomUp;
@@ -202,10 +220,23 @@ const SheetData& GetSheetData(unsigned int texture, int textureWidth, int textur
 	{
 		unsigned char* p = &pixels[i * 4];
 		const int brightness = (std::max)({p[0], p[1], p[2]});
-		const int alpha = (std::max)(0, brightness - ICON_BACKGROUND_FLOOR) * 255 / (255 - ICON_BACKGROUND_FLOOR);
+		const int ink = std::clamp(brightness, ICON_BACKGROUND_FLOOR, ICON_WHITE_POINT) - ICON_BACKGROUND_FLOOR;
+		const int alpha = ink * 255 / (ICON_WHITE_POINT - ICON_BACKGROUND_FLOOR);
 		data.brightness[i] = static_cast<unsigned char>(brightness);
 		p[0] = p[1] = p[2] = 255;
 		p[3] = static_cast<unsigned char>(alpha);
+	}
+
+	// Opposing Force leaves every other row black on its weapon sheets.
+	// Interpolate those gaps before the mipmaps average away half the contrast.
+	for (size_t i = textureWidth; i + textureWidth < data.brightness.size(); ++i)
+	{
+		if (data.brightness[i] == 0 && data.brightness[i - textureWidth] != 0 && data.brightness[i + textureWidth] != 0)
+		{
+			const int above = pixels[(i - textureWidth) * 4 + 3];
+			const int below = pixels[(i + textureWidth) * 4 + 3];
+			pixels[i * 4 + 3] = static_cast<unsigned char>((above + below) / 2);
+		}
 	}
 
 	glGenTextures(1, &data.maskedTexture);
@@ -258,7 +289,7 @@ VisibleBounds GetVisibleBounds(const SheetData& data, int textureWidth, int text
 }
 
 // Draws a HUD sprite rect as a quad in the wheel plane, centered at the given point
-void DrawSprite(HSPRITE sprite, const Rect& rc, const Vector& position, float unitsPerPixel, int r, int g, int b)
+void DrawSprite(HSPRITE sprite, const Rect& rc, const Vector& position, bool hovered, bool empty)
 {
 	const model_s* model = gEngfuncs.GetSpritePointer(sprite);
 	if (model == nullptr)
@@ -294,22 +325,19 @@ void DrawSprite(HSPRITE sprite, const Rect& rc, const Vector& position, float un
 	const SheetData& sheetData = GetSheetData(texture, textureWidth, textureHeight);
 	const VisibleBounds visible = GetVisibleBounds(sheetData, textureWidth, textureHeight, sheet, rc);
 
-	// Offsets from the point to the rect edges, so the center of the visible part lands on it
-	const float centerX = (visible.left + visible.right) / 2.f;
-	const float centerY = (visible.top + visible.bottom) / 2.f;
-	const float left = (rc.left - centerX) * unitsPerPixel;
-	const float right = (rc.right - centerX) * unitsPerPixel;
-	const float top = -(rc.top - centerY) * unitsPerPixel;
-	const float bottom = -(rc.bottom - centerY) * unitsPerPixel;
+	const float unitsPerPixel = (std::min)(ICON_WIDTH / (visible.right - visible.left), ICON_HEIGHT / (visible.bottom - visible.top));
 
-	// Sprites are packed tightly on the sheet, so sampling right on the rect edge blends in a column of the
-	// neighbouring sprite. Stay half a texel inside.
-	const float scaleX = static_cast<float>(textureWidth) / sheet.width;
-	const float scaleY = static_cast<float>(textureHeight) / sheet.height;
-	const float u0 = (rc.left * scaleX + 0.5f) / textureWidth;
-	const float u1 = (rc.right * scaleX - 0.5f) / textureWidth;
-	const float v0 = (rc.top * scaleY + 0.5f) / textureHeight;
-	const float v1 = (rc.bottom * scaleY - 0.5f) / textureHeight;
+	// Only sample the artwork. Blank margins can pick up neighbouring sprites
+	// at smaller mip levels, especially on the right-aligned HUD sheets.
+	const float left = -(visible.right - visible.left) * unitsPerPixel * 0.5f;
+	const float right = -left;
+	const float top = (visible.bottom - visible.top) * unitsPerPixel * 0.5f;
+	const float bottom = -top;
+
+	const float u0 = visible.left / sheet.width + 0.5f / textureWidth;
+	const float u1 = visible.right / sheet.width - 0.5f / textureWidth;
+	const float v0 = visible.top / sheet.height + 0.5f / textureHeight;
+	const float v1 = visible.bottom / sheet.height - 0.5f / textureHeight;
 
 	auto vertex = [&](float u, float v, float x, float y)
 	{
@@ -320,7 +348,13 @@ void DrawSprite(HSPRITE sprite, const Rect& rc, const Vector& position, float un
 
 	glEnable(GL_TEXTURE_2D);
 	glBindTexture(GL_TEXTURE_2D, sheetData.maskedTexture);
-	glColor4f(r / 255.f, g / 255.f, b / 255.f, 1.f);
+	if (empty)
+		glColor4f(1.f, 0.18f, 0.12f, 1.f);
+	else
+	{
+		const float brightness = hovered ? 1.f : ICON_BRIGHTNESS;
+		glColor4f(brightness, brightness, brightness, 1.f);
+	}
 	glBegin(GL_QUADS);
 	vertex(u0, v0, left, top);
 	vertex(u1, v0, right, top);
@@ -331,30 +365,11 @@ void DrawSprite(HSPRITE sprite, const Rect& rc, const Vector& position, float un
 	glDisable(GL_TEXTURE_2D);
 }
 
-void DrawWeaponIcon(WEAPON* weapon, const Vector& position, bool active, int hudR, int hudG, int hudB)
-{
-	int r = hudR, g = hudG, b = hudB;
-	HSPRITE sprite = weapon->hInactive;
-	const Rect* rect = &weapon->rcInactive;
-	if (active && weapon->hActive != 0)
-	{
-		sprite = weapon->hActive;
-		rect = &weapon->rcActive;
-	}
-	else
-	{
-		ScaleColors(r, g, b, ICON_INACTIVE_BRIGHTNESS);
-	}
-
-	if (sprite != 0)
-		DrawSprite(sprite, *rect, position, ICON_UNITS_PER_PIXEL, r, g, b);
-}
-
 // The weapon with this id if the player has it
 WEAPON* FindWeapon(int id)
 {
 	WEAPON* weapon = gWR.GetWeapon(id);
-	if (weapon->iId != 0 && gHUD.HasWeapon(weapon->iId))
+	if (weapon->iId == id && gHUD.HasWeapon(id))
 		return weapon;
 
 	return nullptr;
@@ -365,24 +380,30 @@ WEAPON* FindWeapon(int id)
 int BuildCells(Cell cells[MAX_CELLS])
 {
 	int count = 0;
-	cells[count++] = Cell{0.f, 0.f, nullptr, false};
+	cells[count++] = Cell{0.f, 0.f, nullptr, false, &Hand};
 
 	for (int spoke = 0; spoke < NUM_SPOKES; spoke++)
 	{
 		// Spoke 0 points up, going clockwise
 		const float angle = PI / 2.f - spoke * (PI / 3.f);
 		int placed = 0;
-		for (int i = 0; i < SPOKE_LENGTH; i++)
+		for (const auto& item : SPOKES[spoke])
 		{
-			if (SPOKES[spoke][i] == 0)
+			if (item.id == 0)
 				continue;
 
-			WEAPON* weapon = FindWeapon(SPOKES[spoke][i]);
+			WEAPON* weapon = FindWeapon(item.id);
 			if (weapon == nullptr)
 				continue;
 
-			const float distance = ++placed * HEX_PITCH;
-			cells[count++] = Cell{cosf(angle) * distance, sinf(angle) * distance, weapon, !gWR.HasAmmo(weapon)};
+			// The two neighbours of the tip are half a pitch back and one
+			// hexagon row to either side. The first three gestures stay straight.
+			++placed;
+			const float distance = (placed <= 3 ? placed : 2.5f) * HEX_PITCH;
+			const float side = (placed <= 3 ? 0.f : (placed == 4 ? 1.f : -1.f)) * SQRT3 * 0.5f * HEX_PITCH;
+			const float x = cosf(angle) * distance + sinf(angle) * side;
+			const float y = sinf(angle) * distance - cosf(angle) * side;
+			cells[count++] = Cell{x, y, weapon, false, &item};
 		}
 	}
 
@@ -394,152 +415,203 @@ Vector GetCellPosition(const Cell& cell)
 	return g_wheel.center + g_wheel.right * cell.x + g_wheel.up * cell.y;
 }
 
-// The selectable cell closest to the weapon hand, CELL_NONE if the hand is not on any
-int GetHoveredCell(const Cell* cells, int count)
+// A disabled cell owns its area too. Moving onto it must not select its neighbour.
+int GetHoveredCell(const Cell* cells, int count, float x, float y, int previous)
 {
-	VRHelper* helper = gVRRenderer.GetHelper();
-	if (helper == nullptr)
-		return CELL_NONE;
-
-	const Vector offset = helper->GetWeaponPosition() - g_wheel.center;
-	const float x = DotProduct(offset, g_wheel.right);
-	const float y = DotProduct(offset, g_wheel.up);
-
-	int hovered = CELL_NONE;
-	float closest = HEX_POINT_RADIUS * HEX_POINT_RADIUS;
+	int nearest = CELL_NONE;
+	float closest = HEX_POINT_RADIUS;
+	float previousDistance = HEX_EXIT_RADIUS;
 	for (int i = 0; i < count; i++)
 	{
-		if (cells[i].empty)
-			continue;
-
 		const float dx = x - cells[i].x;
 		const float dy = y - cells[i].y;
-		const float distanceSquared = dx * dx + dy * dy;
-		if (distanceSquared < closest)
+		const float distance = sqrtf(dx * dx + dy * dy);
+		if (i == previous)
+			previousDistance = distance;
+		if (distance < closest)
 		{
-			closest = distanceSquared;
-			hovered = i;
+			closest = distance;
+			nearest = i;
 		}
 	}
 
-	return hovered;
+	if (nearest != CELL_NONE && cells[nearest].empty)
+		return CELL_NONE;
+
+	// Near a shared edge, keep the current cell until the hand clearly crosses it.
+	if (previous != CELL_NONE && !cells[previous].empty && previousDistance < HEX_EXIT_RADIUS &&
+		(nearest == CELL_NONE || previousDistance < closest + HOVER_MARGIN))
+		return previous;
+	return nearest;
 }
 
-int GetHoverKey(const Cell* cells, int hovered)
+// Preview only the idle pose. Deploying a real item here would change gameplay
+// and the previous weapon every time the hand passes through another cell.
+void PreviewItem(const WheelItem& item, VRHelper& helper)
 {
-	if (hovered == CELL_NONE)
-		return HOVER_NONE;
+	auto& model = g_wheel.preview.controller;
+	std::snprintf(model.modelname, sizeof(model.modelname), "models/v_%s.mdl", item.model);
+	model.sequence = item.idle;
 
-	return cells[hovered].weapon != nullptr ? cells[hovered].weapon->iId : HOVER_HAND;
+	// Match the controller model scale used by GetWeaponScale on the server.
+	const float base = CVAR_GET_FLOAT("vr_weaponscale");
+	const std::string scaleName = std::string("vr_") + item.model + "_scale";
+	const float scale = CVAR_GET_FLOAT(scaleName.c_str());
+	model.scale = (base < 0.01f ? 1.f : base) * (scale < 0.01f ? 1.f : scale) * helper.GetVRToHL().x / UNITS_PER_METER;
 }
 
-// The player's feet, the point the hands are tracked from (GetPositionInHLSpaceFromAbsoluteTrackingMatrix).
-// Not the origin: it moves when the hull changes (crouching), the hands and the ground don't.
-Vector GetPlayerGround()
+// Hand motion is measured directly in the room. Map only the displacement from
+// the tracked hand to the wheel into the game, so turning, lifts, stair smoothing
+// and height corrections move the wheel by exactly the same amount as the hand.
+void Refresh(VRHelper& helper, const Vector& hand)
 {
-	cl_entity_t* localPlayer = SaveGetLocalPlayer();
-	if (localPlayer == nullptr)
-		return Vector{};
+	const Vector offset = hand - g_wheel.roomCenter;
+	g_wheel.cursorX = DotProduct(offset, g_wheel.roomRight);
+	g_wheel.cursorY = DotProduct(offset, g_wheel.roomUp);
 
-	Vector ground = localPlayer->curstate.origin;
-	ground.z += localPlayer->curstate.mins.z;
-	return ground;
-}
-
-// Rotates around the vertical axis, like the world yaw rotates the tracked positions
-Vector RotateYaw(const Vector& v, float degrees)
-{
-	const float c = cosf(degrees * PI / 180.f);
-	const float s = sinf(degrees * PI / 180.f);
-	return Vector{v.x * c - v.y * s, v.x * s + v.y * c, v.z};
-}
-
-void UpdateWorldPosition()
-{
-	VRHelper* helper = gVRRenderer.GetHelper();
-	if (helper == nullptr)
-		return;
-
-	const float yaw = helper->GetWorldYaw();
-	g_wheel.center = GetPlayerGround() + RotateYaw(g_wheel.roomCenter, yaw);
-	g_wheel.right = RotateYaw(g_wheel.roomRight, yaw);
-	g_wheel.up = RotateYaw(g_wheel.roomUp, yaw);
-}
-
-void Refresh()
-{
-	UpdateWorldPosition();
-	g_wheel.cellCount = BuildCells(g_wheel.cells);
-	g_wheel.hovered = GetHoveredCell(g_wheel.cells, g_wheel.cellCount);
-}
-
-// Corner of a flat-top hexagon
-Vector GetHexCorner(const Vector& center, int corner)
-{
-	const float angle = corner * (PI / 3.f);
-	return center + g_wheel.right * (cosf(angle) * HEX_RADIUS) + g_wheel.up * (sinf(angle) * HEX_RADIUS);
-}
-
-// Draws a hexagon, with the alpha going from centerAlpha in the middle to edgeAlpha at the corners
-void DrawHexFill(const Vector& center, int r, int g, int b, float centerAlpha, float edgeAlpha)
-{
-	glBegin(GL_TRIANGLE_FAN);
-	glColor4f(r / 255.f, g / 255.f, b / 255.f, centerAlpha);
-	glVertex3f(center.x, center.y, center.z);
-	glColor4f(r / 255.f, g / 255.f, b / 255.f, edgeAlpha);
-	for (int corner = 0; corner <= 6; corner++)
+	const float yaw = helper.GetWorldYaw() * PI / 180.f;
+	const float c = cosf(yaw);
+	const float s = sinf(yaw);
+	const Vector3 scale = helper.GetVRToHL() * (1.f / UNITS_PER_METER);
+	auto toWorld = [&](const Vector& v)
 	{
-		const Vector point = GetHexCorner(center, corner % 6);
-		glVertex3f(point.x, point.y, point.z);
+		return Vector{(v.x * c - v.y * s) * scale.x, (v.x * s + v.y * c) * scale.z, v.z * scale.y};
+	};
+	g_wheel.center = helper.GetWeaponPosition() - toWorld(offset);
+	g_wheel.right = toWorld(g_wheel.roomRight);
+	g_wheel.up = toWorld(g_wheel.roomUp);
+
+	for (int i = 1; i < g_wheel.cellCount; i++)
+	{
+		Cell& cell = g_wheel.cells[i];
+		cell.empty = cell.weapon->iId != cell.item->id || !gHUD.HasWeapon(cell.item->id) || !gWR.HasAmmo(cell.weapon);
 	}
-	glEnd();
+
+	g_wheel.hovered = GetHoveredCell(g_wheel.cells, g_wheel.cellCount, g_wheel.cursorX, g_wheel.cursorY, g_wheel.hovered);
 }
 
-// Adds the outline of a hexagon inside its edges, in the current color. Call between glBegin(GL_QUADS) and glEnd().
-void AddHexOutline(const Vector& center, float thickness)
-{
-	for (int corner = 0; corner < 6; corner++)
-	{
-		const Vector from = GetHexCorner(center, corner);
-		const Vector to = GetHexCorner(center, (corner + 1) % 6);
-		const Vector inward = ((center - (from + to) * 0.5f).Normalize()) * thickness;
-		const Vector points[4] = {from, to, to + inward, from + inward};
-		for (const Vector& point : points)
-			glVertex3f(point.x, point.y, point.z);
-	}
-}
 struct Color
 {
+	float r, g, b;
+};
+
+Color GetHudColor()
+{
+#ifdef RGB_HUD_COLOR
+	// Opposing Force uses the current HUD palette, including night vision.
+	int r = giR, g = giG, b = giB;
+	if (gHUD.isNightVisionOn())
+		gHUD.getNightVisionHudItemColor(r, g, b);
+#else
 	int r, g, b;
-};
-
-struct HudColors
-{
-	Color normal;
-	Color empty; // weapons without ammo
-};
-
-HudColors GetHudColors()
-{
-	HudColors colors;
-	// Blue Shift's HUD color (named RGB_YELLOWISH in the HL code)
-	UnpackRGB(colors.normal.r, colors.normal.g, colors.normal.b, RGB_YELLOWISH);
-
-	// Weapons without ammo are dim red, like in the HL weapon list
-	UnpackRGB(colors.empty.r, colors.empty.g, colors.empty.b, RGB_REDISH);
-	ScaleColors(colors.empty.r, colors.empty.g, colors.empty.b, EMPTY_BRIGHTNESS);
-	return colors;
+	UnpackRGB(r, g, b, RGB_YELLOWISH);
+#endif
+	return {r / 255.f, g / 255.f, b / 255.f};
 }
 
-const Color& GetCellColor(const Cell& cell, const HudColors& colors)
+float SmoothStep(float t)
 {
-	return cell.empty ? colors.empty : colors.normal;
+	t = std::clamp(t, 0.f, 1.f);
+	return t * t * (3.f - 2.f * t);
+}
+
+// Cache a neutral mask for each state. The HUD color is applied at draw time.
+// Premultiplied luminance keeps the dark fill and tinted outline smooth in mipmaps.
+unsigned int CreateTileTexture(bool hovered)
+{
+	const float thickness = hovered ? OUTLINE_HOVER_THICKNESS : OUTLINE_THICKNESS;
+	const float outlineAlpha = hovered ? 1.f : OUTLINE_ALPHA;
+	std::vector<unsigned char> pixels(TILE_TEXTURE_SIZE * TILE_TEXTURE_SIZE * 2);
+	auto coordinate = [](int i)
+	{
+		return fabsf((2.f * (i + 0.5f) / TILE_TEXTURE_SIZE - 1.f) * TILE_EXTENT);
+	};
+	for (int y = 0; y < TILE_TEXTURE_SIZE; ++y)
+	{
+		const float dy = coordinate(y);
+		for (int x = 0; x < TILE_TEXTURE_SIZE; ++x)
+		{
+			const float dx = coordinate(x);
+			// Distance to the nearest side controls only the silhouette and border.
+			const float inset = HEX_INRADIUS - (std::max)(dy, (SQRT3 * dx + dy) * 0.5f);
+			const float coverage = SmoothStep(0.5f + inset / (2.f * OUTLINE_FEATHER));
+			const float border = outlineAlpha * SmoothStep(0.5f + (thickness - inset) / (2.f * OUTLINE_FEATHER));
+
+			// Equal radii have the same shade all the way around the center.
+			const float radius = SmoothStep(sqrtf(dx * dx + dy * dy) / HEX_INRADIUS);
+			const float light = hovered ? 1.f - radius : radius;
+			const float tint = (hovered ? HOVER_CENTER_ALPHA : TILE_EDGE_ALPHA) * light;
+			const float shadow = SHADOW_ALPHA * (1.f - light);
+			const float luminance = border + (1.f - border) * tint;
+			const float alpha = luminance + (1.f - border) * shadow;
+
+			const int index = (y * TILE_TEXTURE_SIZE + x) * 2;
+			pixels[index] = static_cast<unsigned char>(255.f * coverage * luminance + 0.5f);
+			pixels[index + 1] = static_cast<unsigned char>(255.f * coverage * alpha + 0.5f);
+		}
+	}
+
+	unsigned int texture = 0;
+	glGenTextures(1, &texture);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE8_ALPHA8, TILE_TEXTURE_SIZE, TILE_TEXTURE_SIZE, 0, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, pixels.data());
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glGenerateMipmap(GL_TEXTURE_2D);
+	return texture;
+}
+
+void DrawTiles(const Color& color)
+{
+	static const unsigned int idle = CreateTileTexture(false);
+	static const unsigned int active = CreateTileTexture(true);
+	const Vector right = g_wheel.right * TILE_EXTENT;
+	const Vector up = g_wheel.up * TILE_EXTENT;
+	auto draw = [&](const Vector& center)
+	{
+		glTexCoord2f(0.f, 0.f);
+		glVertex3fv(center - right - up);
+		glTexCoord2f(1.f, 0.f);
+		glVertex3fv(center + right - up);
+		glTexCoord2f(1.f, 1.f);
+		glVertex3fv(center + right + up);
+		glTexCoord2f(0.f, 1.f);
+		glVertex3fv(center - right + up);
+	};
+
+	glEnable(GL_TEXTURE_2D);
+	glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	glBindTexture(GL_TEXTURE_2D, idle);
+	glColor3f(color.r, color.g, color.b);
+	glBegin(GL_QUADS);
+	for (int i = 0; i < g_wheel.cellCount; ++i)
+	{
+		if (i != g_wheel.hovered)
+			draw(GetCellPosition(g_wheel.cells[i]));
+	}
+	glEnd();
+
+	if (g_wheel.hovered != CELL_NONE)
+	{
+		glBindTexture(GL_TEXTURE_2D, active);
+		// Keep the HUD hue when one channel is already at full intensity.
+		const float peak = (std::max)({color.r, color.g, color.b});
+		const float gain = peak * HOVER_BRIGHTNESS > 1.f ? 1.f / peak : HOVER_BRIGHTNESS;
+		glColor3f(color.r * gain, color.g * gain, color.b * gain);
+		glBegin(GL_QUADS);
+		draw(GetCellPosition(g_wheel.cells[g_wheel.hovered]));
+		glEnd();
+	}
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
 void SetRenderState()
 {
 	// The engine may leave any of this on; plain colored geometry needs it all off
 	glActiveTexture(GL_TEXTURE0);
+	glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_CULL_FACE);
@@ -554,61 +626,65 @@ void SetRenderState()
 	glDisable(GL_STENCIL_TEST);
 	glDisable(GL_SCISSOR_TEST);
 	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-// Translucent fill
-void DrawFills(const HudColors& colors)
+void DrawCells()
 {
+	DrawTiles(GetHudColor());
 	for (int i = 0; i < g_wheel.cellCount; i++)
 	{
 		const Cell& cell = g_wheel.cells[i];
-		const Color& color = GetCellColor(cell, colors);
-		if (i == g_wheel.hovered)
-			DrawHexFill(GetCellPosition(cell), color.r, color.g, color.b, HOVER_CENTER_ALPHA, HOVER_EDGE_ALPHA);
-		else
-			DrawHexFill(GetCellPosition(cell), color.r, color.g, color.b, TILE_TINT_ALPHA, TILE_TINT_ALPHA);
+		const Vector center = GetCellPosition(cell);
+		const bool hovered = i == g_wheel.hovered;
+
+		// The active HUD sprites include a baked glow. Keep the line art crisp on hover.
+		if (const WEAPON* weapon = cell.weapon)
+		{
+			if (weapon->hInactive != 0)
+				DrawSprite(weapon->hInactive, weapon->rcInactive, center, hovered, cell.empty);
+			else if (weapon->hActive != 0)
+				DrawSprite(weapon->hActive, weapon->rcActive, center, hovered, cell.empty);
+		}
 	}
 }
 
-// Outlines on top, opaque so the corners where the lines overlap don't get brighter
-void DrawOutlines(const HudColors& colors)
+// Draw a ring at the same projected position used for selection. A dark rim
+// keeps it readable over a bright sprite without relying on GL line widths.
+void DrawCursor()
 {
-	glBegin(GL_QUADS);
-	for (int i = 0; i < g_wheel.cellCount; i++)
+	const Vector center = g_wheel.center + g_wheel.right * g_wheel.cursorX + g_wheel.up * g_wheel.cursorY;
+	auto ring = [&](float inner, float outer)
 	{
-		const Cell& cell = g_wheel.cells[i];
-		const bool isHovered = i == g_wheel.hovered;
-		const float scale = isHovered ? OUTLINE_HOVER_COLOR_SCALE : OUTLINE_COLOR_SCALE;
-		const Color& color = GetCellColor(cell, colors);
-		glColor4f(color.r / 255.f * scale, color.g / 255.f * scale, color.b / 255.f * scale, 1.f);
-		AddHexOutline(GetCellPosition(cell), isHovered ? OUTLINE_HOVER_THICKNESS : OUTLINE_THICKNESS);
-	}
-	glEnd();
-}
-
-// Sprites are additive, like everything else on the HL HUD. The empty hand has no icon, only its hexagon.
-void DrawIcons(const HudColors& colors)
-{
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-	for (int i = 0; i < g_wheel.cellCount; i++)
-	{
-		const Cell& cell = g_wheel.cells[i];
-		if (cell.weapon == nullptr)
-			continue;
-
-		const Color& color = GetCellColor(cell, colors);
-		DrawWeaponIcon(cell.weapon, GetCellPosition(cell), !cell.empty && i == g_wheel.hovered, color.r, color.g, color.b);
-	}
+		glBegin(GL_QUAD_STRIP);
+		for (int i = 0; i <= CURSOR_SEGMENTS; i++)
+		{
+			const float angle = 2.f * PI * i / CURSOR_SEGMENTS;
+			const Vector radius = (g_wheel.right * cosf(angle) + g_wheel.up * sinf(angle)) * CURSOR_RADIUS;
+			const Vector a = center + radius * inner;
+			const Vector b = center + radius * outer;
+			glVertex3f(a.x, a.y, a.z);
+			glVertex3f(b.x, b.y, b.z);
+		}
+		glEnd();
+	};
+	glColor4f(0.f, 0.f, 0.f, 0.7f);
+	ring(0.58f, 1.14f);
+	glColor4f(1.f, 1.f, 1.f, 1.f);
+	ring(0.72f, 1.f);
 }
 
 // Same check as CHudAmmo::UserCmd_NextWeapon: no weapon switching while dead or while the game hides the
 // weapons (e.g. on a mounted gun, func_tank, which holsters the weapon itself).
 // Also not while a camera controls the view (trigger_camera): the wheel isn't drawn then, like the hands.
-bool IsWeaponSelectionAllowed()
+bool IsWeaponSelectionAllowed(VRHelper& helper)
 {
-	VRHelper* helper = gVRRenderer.GetHelper();
-	return !gHUD.m_fPlayerDead && (gHUD.m_iHideHUDDisplay & (HIDEHUD_WEAPONS | HIDEHUD_ALL)) == 0 && (helper == nullptr || !helper->HasViewEntOverride());
+	return !gHUD.m_fPlayerDead && (gHUD.m_iHideHUDDisplay & (HIDEHUD_WEAPONS | HIDEHUD_ALL)) == 0 &&
+		   !helper.HasViewEntOverride() && helper.HasValidWeaponController();
+}
+
+Vector TrackingColumn(const vr::HmdMatrix34_t& pose, int column)
+{
+	return {pose.m[0][column], -pose.m[2][column], pose.m[1][column]};
 }
 } // namespace
 
@@ -616,106 +692,100 @@ namespace VR
 {
 namespace WeaponWheel
 {
-void Open()
+void SetButton(bool down)
 {
-	if (!IsWeaponSelectionAllowed())
-		return;
+	if (down)
+		g_wheel.phase = Phase::Opening;
+	else if (g_wheel.phase == Phase::Open)
+		g_wheel.phase = Phase::Releasing;
+}
 
-	VRHelper* helper = gVRRenderer.GetHelper();
-	if (helper == nullptr || !helper->HasValidWeaponController())
-	{
-		gEngfuncs.Con_DPrintf("WeaponWheel: Open failed, no valid weapon controller\n");
-		return;
-	}
-
-	Vector forward, right, up;
-	helper->GetViewVectors(forward, right, up);
-	// Away from the head, so the hand is in front of the wheel
-	const Vector center = helper->GetWeaponPosition() + forward * WHEEL_DISTANCE;
-
-	const float yaw = helper->GetWorldYaw();
-	g_wheel.roomCenter = RotateYaw(center - GetPlayerGround(), -yaw);
-	g_wheel.roomRight = RotateYaw(right, -yaw);
-	g_wheel.roomUp = RotateYaw(up, -yaw);
-	g_wheel.isOpen = true;
-	Refresh();
-	g_wheel.lastHover = HOVER_HAND; // the hand starts on the center hexagon
-	g_wheel.leftCenter = false;
+bool IsOpen()
+{
+	return g_wheel.phase == Phase::Open || g_wheel.phase == Phase::Releasing;
 }
 
 void Close()
 {
-	g_wheel.isOpen = false;
+	g_wheel.phase = Phase::Closed;
 }
 
-Selection CloseAndGetSelection()
+Selection Update(unsigned int controller, const Positions& positions)
 {
-	Selection selection;
-	if (g_wheel.isOpen && IsWeaponSelectionAllowed())
-	{
-		// The release comes before this frame's Update()
-		Refresh();
-		if (g_wheel.hovered != CELL_NONE)
-		{
-			if (g_wheel.cells[g_wheel.hovered].weapon != nullptr)
-			{
-				selection.weapon = g_wheel.cells[g_wheel.hovered].weapon;
-			}
-			else if (g_wheel.leftCenter)
-			{
-				// Releasing on the center without having moved is just closing the wheel, not holstering
-				selection.holster = true;
-			}
-		}
-	}
+	if (g_wheel.phase == Phase::Closed)
+		return {};
 
-	g_wheel.isOpen = false;
-	return selection;
-}
-
-void Update()
-{
-	if (!g_wheel.isOpen)
-		return;
-
-	// Died or got on a mounted gun with the wheel open
-	if (!IsWeaponSelectionAllowed())
+	VRHelper* helper = gVRRenderer.GetHelper();
+	if (!helper || !IsWeaponSelectionAllowed(*helper) || controller >= vr::k_unMaxTrackedDeviceCount ||
+		(g_wheel.phase != Phase::Opening && controller != g_wheel.controller))
 	{
 		Close();
-		return;
+		return {};
 	}
 
-	Refresh();
-
-	const int hoverKey = GetHoverKey(g_wheel.cells, g_wheel.hovered);
-	if (hoverKey != g_wheel.lastHover)
+	const bool opening = g_wheel.phase == Phase::Opening;
+	const auto& poses = positions.m_rTrackedDevicePose;
+	const Vector hand = TrackingColumn(poses[controller].mDeviceToAbsoluteTracking, 3) * UNITS_PER_METER;
+	if (opening)
 	{
-		g_wheel.lastHover = hoverKey;
-		if (g_wheel.hovered != CELL_NONE)
+		const auto& hmd = poses[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking;
+		g_wheel.roomCenter = hand - TrackingColumn(hmd, 2) * WHEEL_DISTANCE;
+		g_wheel.roomRight = TrackingColumn(hmd, 0);
+		g_wheel.roomUp = TrackingColumn(hmd, 1);
+		g_wheel.controller = controller;
+		g_wheel.cellCount = BuildCells(g_wheel.cells);
+		g_wheel.hovered = CELL_NONE;
+		g_wheel.leftCenter = false;
+		g_wheel.openedAt = gEngfuncs.GetClientTime();
+		g_wheel.phase = Phase::Open;
+	}
+
+	const int previous = g_wheel.hovered;
+	Refresh(*helper, hand);
+	if (g_wheel.phase == Phase::Releasing)
+	{
+		Close();
+		if (g_wheel.hovered == CELL_NONE)
+			return {};
+		if (g_wheel.hovered != 0)
+			return {Selection::Action::Equip, g_wheel.cells[g_wheel.hovered].weapon};
+
+		const float held = gEngfuncs.GetClientTime() - g_wheel.openedAt;
+		const bool tap = !g_wheel.leftCenter && held >= 0.f && held < QUICK_SWAP_SECONDS;
+		return {tap ? Selection::Action::QuickSwap : Selection::Action::Holster};
+	}
+
+	if (g_wheel.hovered != previous && g_wheel.hovered != CELL_NONE)
+	{
+		PreviewItem(*g_wheel.cells[g_wheel.hovered].item, *helper);
+		if (!opening)
 		{
-			// Not PlaySound() from cl_util.h: windows.h (via vr_gl.h) turns that name into PlaySoundA
+			// PlaySound is a Windows macro in this translation unit.
 			gEngfuncs.pfnPlaySoundByName("common/wpn_moveselect.wav", 1);
-			g_vrInput.recoilintensity = WHEEL_HOVER_HAPTIC_INTENSITY;
+			g_vrInput.WheelFeedback(false);
 		}
 	}
 	// Any movement off the center counts, including pointing at nothing
 	if (g_wheel.hovered != 0)
 		g_wheel.leftCenter = true;
+	return {};
+}
+
+const ControllerModelData* GetPreview()
+{
+	return IsOpen() && g_wheel.hovered != CELL_NONE ? &g_wheel.preview : nullptr;
 }
 
 void Render()
 {
-	if (!g_wheel.isOpen)
+	if (g_wheel.phase != Phase::Open)
 		return;
 
 	glPushAttrib(GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_TEXTURE_BIT);
 	SetRenderState();
 
-	const HudColors colors = GetHudColors();
-	DrawFills(colors);
-	DrawOutlines(colors);
-	DrawIcons(colors);
-
+	DrawCells();
+	DrawCursor();
 	glPopAttrib();
 }
 } // namespace WeaponWheel
