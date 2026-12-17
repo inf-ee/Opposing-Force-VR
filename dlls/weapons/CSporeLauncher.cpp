@@ -174,15 +174,12 @@ void CSporeLauncher::PrimaryAttack()
 			gpGlobals->v_forward * 16 +
 			gpGlobals->v_right * 8 +
 			gpGlobals->v_up * -8;
-#endif
-		Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
-
-		UTIL_MakeVectors(vecAngles);
-
-		const Vector vecSrc = m_pPlayer->GetGunPosition();
-		// BSVR end
 
 		vecAngles = vecAngles + m_pPlayer->GetAutoaimVectorFromPoint(vecSrc, AUTOAIM_10DEGREES);
+#endif
+		const Vector vecSrc = m_pPlayer->GetGunPosition();
+		const Vector vecAngles = m_pPlayer->GetAimAngles().ToViewAngles();
+		// BSVR end
 
 		CSpore* pSpore = CSpore::CreateSpore(
 			vecSrc, vecAngles,
@@ -240,15 +237,12 @@ void CSporeLauncher::SecondaryAttack()
 			gpGlobals->v_forward * 16 +
 			gpGlobals->v_right * 8 +
 			gpGlobals->v_up * -8;
-#endif
-		Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
-
-		UTIL_MakeVectors(vecAngles);
-
-		const Vector vecSrc = m_pPlayer->GetGunPosition();
-		// BSVR end
 
 		vecAngles = vecAngles + m_pPlayer->GetAutoaimVectorFromPoint(vecSrc, AUTOAIM_10DEGREES);
+#endif
+		const Vector vecSrc = m_pPlayer->GetGunPosition();
+		const Vector vecAngles = m_pPlayer->GetAimAngles().ToViewAngles();
+		// BSVR end
 
 		CSpore* pSpore = CSpore::CreateSpore(
 			vecSrc, vecAngles,

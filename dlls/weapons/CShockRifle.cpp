@@ -227,10 +227,7 @@ void CShockRifle::PrimaryAttack()
 		gpGlobals->v_right * 9 +
 		gpGlobals->v_up * -7;
 #endif
-	const Vector vecAnglesAim = m_pPlayer->GetWeaponViewAngles();
-
-	UTIL_MakeVectors(vecAnglesAim);
-
+	const Vector vecAnglesAim = m_pPlayer->GetAimAngles().ToViewAngles();
 	const auto vecSrc = m_pPlayer->GetGunPosition();
 	// BSVR end
 

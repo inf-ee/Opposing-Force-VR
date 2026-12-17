@@ -300,7 +300,7 @@ void CDisplacer::FireThink()
 #ifndef CLIENT_DLL
 	// BSVR start
 	// const Vector vecAnglesAim = m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle; - original
-	const Vector vecAnglesAim = m_pPlayer->GetWeaponViewAngles();
+	const Vector vecAnglesAim = m_pPlayer->GetAimAngles().ToViewAngles();
 	// BSVR end
 
 	UTIL_MakeVectors(vecAnglesAim);

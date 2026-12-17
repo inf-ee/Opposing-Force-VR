@@ -149,7 +149,6 @@ void CGrapple::PrimaryAttack()
 
 	// BSVR start
 	// UTIL_MakeVectors(m_pPlayer->pev->v_angle + m_pPlayer->pev->punchangle); - original
-	UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
 	// BSVR end
 
 	if (m_pTip)
@@ -258,7 +257,10 @@ void CGrapple::PrimaryAttack()
 
 			m_pPlayer->pev->punchangle.x += 2.0;
 
-			Fire(m_pPlayer->GetGunPosition(), gpGlobals->v_forward);
+			// BSVR start
+			// Fire(m_pPlayer->GetGunPosition(), gpGlobals->v_forward); - original
+			Fire(m_pPlayer->GetGunPosition(), m_pPlayer->GetAutoaimVector());
+			// BSVR end
 
 			EMIT_SOUND_DYN(m_pPlayer->edict(), CHAN_STATIC, "weapons/bgrapple_pull.wav", 0.98, ATTN_NORM, 0, 125);
 
@@ -299,12 +301,15 @@ void CGrapple::PrimaryAttack()
 	{
 		// BSVR start
 		// UTIL_MakeVectors(m_pPlayer->pev->v_angle); - original
-		UTIL_MakeVectors(m_pPlayer->GetWeaponViewAngles());
+		const Vector vecAim = m_pPlayer->GetAutoaimVector();
 		// BSVR end
 
 		Vector vecSrc = m_pPlayer->GetGunPosition();
 
-		Vector vecEnd = vecSrc + gpGlobals->v_forward * 16.0;
+		// BSVR start
+		// Vector vecEnd = vecSrc + gpGlobals->v_forward * 16.0; - original
+		Vector vecEnd = vecSrc + vecAim * 16.0;
+		// BSVR end
 
 		TraceResult tr;
 
@@ -361,7 +366,10 @@ void CGrapple::PrimaryAttack()
 							flDamage *= 2;
 						}
 
-						pHit->TraceAttack(pev, flDamage, gpGlobals->v_forward, &tr, DMG_ALWAYSGIB | DMG_CLUB);
+						// BSVR start
+						// pHit->TraceAttack(pev, flDamage, gpGlobals->v_forward, &tr, DMG_ALWAYSGIB | DMG_CLUB); - original
+						pHit->TraceAttack(pev, flDamage, vecAim, &tr, DMG_ALWAYSGIB | DMG_CLUB);
+						// BSVR end
 
 						ApplyMultiDamage(m_pPlayer->pev, m_pPlayer->pev);
 #endif
@@ -514,13 +522,12 @@ void CGrapple::CreateEffect()
 		gpGlobals->v_up * -8.0;
 
 	Vector vecAngles = m_pPlayer->pev->v_angle;
-#endif
-	Vector vecOrigin = m_pPlayer->GetGunPosition();
-
-	Vector vecAngles = m_pPlayer->GetWeaponViewAngles();
-	// BSVR end
 
 	vecAngles.x = -vecAngles.x;
+#endif
+	const Vector vecOrigin = m_pPlayer->GetGunPosition();
+	const Vector vecAngles = m_pPlayer->GetAimAngles();
+	// BSVR end
 
 	m_pTip->SetPosition(vecOrigin, vecAngles, m_pPlayer);
 
