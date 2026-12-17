@@ -194,8 +194,6 @@ void CSniperRifle::SecondaryAttack()
 	EMIT_SOUND_DYN(m_pPlayer->edict(), CHAN_ITEM, "weapons/sniper_zoom.wav", VOL_NORM, ATTN_NORM, 0, PITCH_NORM);
 
 	m_bVRHighZoom = !m_bVRHighZoom;
-
-	m_flNextSecondaryAttack = UTIL_WeaponTimeBase() + 0.5;
 #endif
 	// BSVR end
 }
