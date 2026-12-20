@@ -3892,8 +3892,9 @@ void PM_PlayerMove(qboolean server)
 #endif
 	if (!VRGlobalGetNoclipMode() && pmove->movetype != MOVETYPE_NONE)
 	{
-		bool dontUnstuck = false;
 		int stuckent = pmove->PM_TestPlayerPosition(pmove->origin, nullptr);
+		// Don't move a frozen player out of the world: maps can hold them inside a clip brush (e.g. the seat in the Opposing Force intro)
+		bool dontUnstuck = stuckent == 0 && (pmove->flags & FL_FROZEN) != 0;
 		if (stuckent > 0)
 		{
 			// Tell server dll that we got stuck in an entity - server dll can then determine if this entity should kill us or not

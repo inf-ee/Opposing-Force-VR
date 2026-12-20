@@ -1478,7 +1478,7 @@ void VRControllerInteractionManager::DoMultiControllerActions(CBasePlayer* pPlay
 		}
 	}
 	// starting to pull
-	else if (controller1.IsDragging() && controller2.IsDragging() && IsPullingDownFastEnoughForLedge(controller1.GetVelocity()) && IsPullingDownFastEnoughForLedge(controller2.GetVelocity()) && AreInSamePlane(controller1.GetPosition(), controller2.GetPosition()) && IsInLedge(pPlayer, controller1.GetPosition(), &ledgeheight1) && IsInLedge(pPlayer, controller2.GetPosition(), &ledgeheight2))
+	else if (!FBitSet(pPlayer->pev->flags, FL_FROZEN) && controller1.IsDragging() && controller2.IsDragging() && IsPullingDownFastEnoughForLedge(controller1.GetVelocity()) && IsPullingDownFastEnoughForLedge(controller2.GetVelocity()) && AreInSamePlane(controller1.GetPosition(), controller2.GetPosition()) && IsInLedge(pPlayer, controller1.GetPosition(), &ledgeheight1) && IsInLedge(pPlayer, controller2.GetPosition(), &ledgeheight2))
 	{
 		bool isValidPosition = false;
 		Vector ledgeTargetPosition = CalculateLedgeTargetPosition(pPlayer, controller1.GetPosition(), ledgeheight1, controller2.GetPosition(), ledgeheight2, &isValidPosition);

@@ -173,7 +173,7 @@ void VRControllerTeleporter::UpdateTele(CBasePlayer* pPlayer, const Vector& tele
 	if (vr_teleportResult != TeleportResult::INVALID)
 	{
 		bool isTeleporterBlocked =
-			GetDownwardsParabolaLength() > VR_TELEPORT_MAX_DOWNWARDS_TELE_LENGTH || !UTIL_CheckClearSight(pPlayer->EyePosition(), telePos, ignore_monsters, dont_ignore_glass, pPlayer->edict()) || VRPhysicsHelper::Instance().CheckIfLineIsBlocked(pPlayer->EyePosition(), telePos);
+			FBitSet(pPlayer->pev->flags, FL_FROZEN) || GetDownwardsParabolaLength() > VR_TELEPORT_MAX_DOWNWARDS_TELE_LENGTH || !UTIL_CheckClearSight(pPlayer->EyePosition(), telePos, ignore_monsters, dont_ignore_glass, pPlayer->edict()) || VRPhysicsHelper::Instance().CheckIfLineIsBlocked(pPlayer->EyePosition(), telePos);
 
 		if (isTeleporterBlocked)
 		{

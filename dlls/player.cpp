@@ -3837,6 +3837,13 @@ void CBasePlayer::Spawn()
 	vr_IsJustSpawned = true;
 	vr_hasSentRestoreYawMsgToClient = false;
 	vr_hasSentSpawnYawToClient = false;
+
+	// The intro's seat is inside a clip brush, which holds the player until the map freezes them a second later.
+	// In VR the player would be moved out of the brush before that, so freeze them right away.
+	if (FStrEq(STRING(gpGlobals->mapname), "of0a0"))
+	{
+		EnableControl(false);
+	}
 	// BSVR end
 }
 
@@ -6593,6 +6600,8 @@ void CBasePlayer::UpdateVRHeadset(const int timestamp, const Vector2D& hmdOffset
 	float vrViewOffsetDistToHullBounds = CVAR_GET_FLOAT("vr_view_dist_to_walls");
 	Vector viewDirToHullBounds = viewDir2D * (VEC_HULL_MAX.x - vrViewOffsetDistToHullBounds);
 
+	const bool isFrozen = (pev->flags & FL_FROZEN) != 0;
+
 	// If we just spawned we need to make sure that the HMD offset gets moved into the spawn position
 	// Thus we set vr_lastHMDOffset to the current HMD offset,
 	// and use the current HMD offset to set the client origin offset.
@@ -6616,7 +6625,11 @@ void CBasePlayer::UpdateVRHeadset(const int timestamp, const Vector2D& hmdOffset
 		vr_hasSentSpawnYawToClient = false;
 
 		vr_lastHMDOffset = Vector{hmdOffset.x, hmdOffset.y, 0.f};
-		vr_ClientOriginOffset = Vector{-hmdOffset.x, -hmdOffset.y, 0.f} + viewDirToHullBounds;
+		vr_ClientOriginOffset = Vector{-hmdOffset.x, -hmdOffset.y, 0.f};
+		if (!isFrozen)
+		{
+			vr_ClientOriginOffset = vr_ClientOriginOffset + viewDirToHullBounds;
+		}
 		vr_IsJustSpawned = false;
 
 		return;
@@ -6641,33 +6654,51 @@ void CBasePlayer::UpdateVRHeadset(const int timestamp, const Vector2D& hmdOffset
 	// Add rotation offset delta into client origin (yaw rotates around play area center, so we need to adjust this here):
 	clientOrigin = clientOrigin - hmdYawOffsetDelta;
 
-	// Then get headset position:
-	Vector newOrigin = clientOrigin + hmdOffset;
-
-	// push origin back so that view position is on border of player's bounding box
-	newOrigin = newOrigin - viewDirToHullBounds;
-
-	// Use movement handler to move to new position (instead of simply teleporting)
-	// Uses pm_shared code. Allows for climbing up stairs and handling all kinds of collisions with level geometry.
-	pev->origin = VRMovementHandler::DoMovement(pev->origin, newOrigin, this);
-
-	if (newOrigin.x != pev->origin.x || newOrigin.y != pev->origin.y)
+	if (isFrozen)
 	{
-		//ALERT(at_console, "newOrigin != pev->origin: %f %f, %f %f\n", newOrigin.x, newOrigin.y, pev->origin.x, pev->origin.y);
-		//ALERT(at_console, "Sending gmsgVRWalkedIntoWall\n");
+		// The map holds the player in place: the head can move within the hull, but doesn't take the body with it
+		Vector headOffset = clientOrigin + hmdOffset - pev->origin;
+		headOffset.z = 0.f;
+		const float maxHeadOffset = (std::max)(0.f, VEC_HULL_MAX.x - vrViewOffsetDistToHullBounds);
+		const float headDistance = headOffset.Length();
+		if (headDistance > maxHeadOffset)
+		{
+			clientOrigin = clientOrigin - headOffset * ((headDistance - maxHeadOffset) / headDistance);
+		}
 
-		// tell client we walked into a wall
-		MESSAGE_BEGIN(MSG_ONE, gmsgVRWalkedIntoWall, nullptr, pev);
-		MESSAGE_END();
+		vr_ClientOriginOffset.x = clientOrigin.x - pev->origin.x;
+		vr_ClientOriginOffset.y = clientOrigin.y - pev->origin.y;
 	}
 	else
 	{
-		//ALERT(at_console, "newOrigin == pev->origin: %f %f, %f %f\n", newOrigin.x, newOrigin.y, pev->origin.x, pev->origin.y);
-	}
+		// Then get headset position:
+		Vector newOrigin = clientOrigin + hmdOffset;
 
-	// Always add in newOrigin instead of pev->origin, creates much better and smoother results
-	vr_ClientOriginOffset.x = clientOrigin.x - newOrigin.x;
-	vr_ClientOriginOffset.y = clientOrigin.y - newOrigin.y;
+		// push origin back so that view position is on border of player's bounding box
+		newOrigin = newOrigin - viewDirToHullBounds;
+
+		// Use movement handler to move to new position (instead of simply teleporting)
+		// Uses pm_shared code. Allows for climbing up stairs and handling all kinds of collisions with level geometry.
+		pev->origin = VRMovementHandler::DoMovement(pev->origin, newOrigin, this);
+
+		if (newOrigin.x != pev->origin.x || newOrigin.y != pev->origin.y)
+		{
+			//ALERT(at_console, "newOrigin != pev->origin: %f %f, %f %f\n", newOrigin.x, newOrigin.y, pev->origin.x, pev->origin.y);
+			//ALERT(at_console, "Sending gmsgVRWalkedIntoWall\n");
+
+			// tell client we walked into a wall
+			MESSAGE_BEGIN(MSG_ONE, gmsgVRWalkedIntoWall, nullptr, pev);
+			MESSAGE_END();
+		}
+		else
+		{
+			//ALERT(at_console, "newOrigin == pev->origin: %f %f, %f %f\n", newOrigin.x, newOrigin.y, pev->origin.x, pev->origin.y);
+		}
+
+		// Always add in newOrigin instead of pev->origin, creates much better and smoother results
+		vr_ClientOriginOffset.x = clientOrigin.x - newOrigin.x;
+		vr_ClientOriginOffset.y = clientOrigin.y - newOrigin.y;
+	}
 
 	// Remember offset for wallcheck next call
 	vr_lastHMDOffset.x = hmdOffset.x;
