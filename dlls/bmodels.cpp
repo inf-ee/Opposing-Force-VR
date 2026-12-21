@@ -148,8 +148,8 @@ bool CFuncWall::CheckIsSpecialVREntity()
 					while (!FNullEnt(pentButton))
 					{
 						// Don't add broken retina scanner after resonance cascade to list,
-						// it must not react to eyes, but to use and controller touch
-						bool isBrokenRetinaScannerAfterResonanceCascade = FStrEq(STRING(pentButton->v.target), "broken_airlockmm") && FStrEq(STRING(INDEXENT(0)->v.model), "maps/c1a0c.bsp");
+						// it must not react to eyes, but to use and controller touch (of1a1 has the same scene as c1a0c)
+						bool isBrokenRetinaScannerAfterResonanceCascade = FStrEq(STRING(pentButton->v.target), "broken_airlockmm") && (FStrEq(STRING(INDEXENT(0)->v.model), "maps/c1a0c.bsp") || FStrEq(STRING(INDEXENT(0)->v.model), "maps/of1a1.bsp"));
 						if (!isBrokenRetinaScannerAfterResonanceCascade)
 						{
 							// Add retina scanner and button to global list

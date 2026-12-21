@@ -7533,6 +7533,12 @@ void CBasePlayer::VRHandleRetinaScanners()
 {
 	for (auto [hRetinaScanner, hRetinaScannerButton] : g_vrRetinaScanners)
 	{
+		// Maps can delete a scanner or its button after it was used
+		if (!hRetinaScanner || !hRetinaScannerButton)
+		{
+			continue;
+		}
+
 		Vector retinaScannerPosition = (hRetinaScanner->pev->absmax + hRetinaScanner->pev->absmin) * 0.5;
 		bool isLookingAtRetinaScanner =
 			UTIL_IsFacing(pev->origin, pev->angles.ToViewAngles(), retinaScannerPosition) && ((EyePosition() - retinaScannerPosition).Length() < 32.f) && (EyePosition().z >= hRetinaScanner->pev->absmin.z) && (EyePosition().z <= hRetinaScanner->pev->absmax.z);
