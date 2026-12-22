@@ -28,6 +28,7 @@ This is a free, non-commercial community project. It is not affiliated with, end
 - **The game's own menu in VR.** It floats in front of you over the paused game, and you point at it with your controller. No need to take the headset off.
 - **VR Options** inside that menu: hands, movement and comfort, body and height, gameplay, HUD and menu.
 - **Sniper scope** with a live view shared by both eyes. Secondary fire switches between two magnifications. Under **VR Options → Gameplay**, you can limit the scope's resolution (default 1024 px) or turn the scope off. The scope replaces the laser dot on this weapon while enabled.
+- **Night vision** instead of a flashlight, as in Opposing Force: it lights up your surroundings and tints the view green.
 - **Health and ammo on your controllers.**
 - **SD and HD weapon models**, following the game's own HD models option.
 - **One-click installer** that finds Steam and your games and sets everything up.
@@ -56,8 +57,7 @@ Alpha. The VR code is ported from Blue Shift VR, which in turn ported it from Ha
 
 ## In this mod
 
-- Opposing Force weapons have no VR-specific models yet: they use the flat-screen models, which sit oddly in the hand, and their shots and effects may start away from the visible muzzle.
-- The Half-Life weapons still show Barney's hand and blue sleeve from Blue Shift VR instead of Shephard's.
+- Opposing Force weapons have one set of models, so they look the same with HD models on or off.
 - Grunt allies can't be told to follow or stop by touching their shoulder, and don't react to being held at gunpoint. Otis and the cleansuit scientists do.
 - Linux support is experimental, see [Linux](#linux-experimental).
 
