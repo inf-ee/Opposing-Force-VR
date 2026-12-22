@@ -42,8 +42,8 @@ static class Assets
     {
         var assembly = Assembly.GetExecutingAssembly();
         var names = assembly.GetManifestResourceNames();
-        if (!names.Any(n => n.EndsWith("/hl.dll") || n.EndsWith("/hl.so")) ||
-            !names.Any(n => n.EndsWith("/client.dll") || n.EndsWith("/client.so")))
+        if (!names.Any(n => n.EndsWith("hl.dll") || n.EndsWith("hl.so")) ||
+            !names.Any(n => n.EndsWith("client.dll") || n.EndsWith("client.so")))
         {
             Console.WriteLine("  warning: game DLLs are not embedded in this build, the mod will not start");
         }
