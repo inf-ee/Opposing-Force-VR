@@ -1,6 +1,6 @@
 <p align="center">
   <b>Play Half-Life: Opposing Force in virtual reality as Adrian Shephard.</b><br>
-  A free community VR mod based on Max Makes Mods' <a href="https://github.com/maxmakesmods/Half-Life-VR">Half-Life: VR Mod</a>, and the sibling of <a href="https://github.com/inf-ee/Blue-Shift-VR">Blue Shift VR</a>.
+  A free community VR mod based on Max Makes Mods' <a href="https://github.com/maxmakesmods/Half-Life-VR">Half-Life: VR Mod</a>.
 </p>
 
 <p align="center">
@@ -8,6 +8,10 @@
   <a href="https://github.com/inf-ee/Opposing-Force-VR/releases"><img src="https://img.shields.io/github/downloads/inf-ee/Opposing-Force-VR/total?style=for-the-badge&color=2a2c40" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/status-alpha-red?style=for-the-badge" alt="Status: alpha">
   <img src="https://img.shields.io/badge/SteamVR-OpenVR-2a2c40?style=for-the-badge" alt="SteamVR">
+</p>
+
+<p align="center">
+  <b>Also in VR:</b> <a href="https://github.com/inf-ee/Blue-Shift-VR">Half-Life: Blue Shift</a>
 </p>
 
 <p align="center">
